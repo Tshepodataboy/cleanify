@@ -15,7 +15,7 @@ import {
 import type { AuthUser, CleanupEvent, CleanupSpot, RouteProfile, RouteResult } from '../types';
 import { ResilientImage } from './ResilientImage';
 import { compressImageFile } from '../utils/imageCompress';
-import { inferSouthAfricanLocation } from '../utils/southAfrica';
+import { inferGlobalLocation } from '../utils/location';
 import {
   formatDistance,
   formatDuration,
@@ -131,20 +131,20 @@ export function SpotDetailDrawer({
   return (
     <section
       aria-label={`Details for ${spot.title}`}
-      className="w-full lg:w-[400px] bg-white lg:border-l border-slate-200 flex flex-col h-full shrink-0 shadow-lg z-20"
+      className="w-full lg:w-[400px] bg-white lg:border-l border-[#DCE7CE] flex flex-col h-full shrink-0 shadow-lg z-20"
     >
       {/* Header */}
-      <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+      <div className="px-5 py-3.5 border-b border-[#DCE7CE] flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-slate-500 truncate">
+          <p className="text-xs font-medium text-[#4E8C56] truncate">
             {(() => {
-              const loc = inferSouthAfricanLocation(spot);
+              const loc = inferGlobalLocation(spot);
               return loc.suburb !== loc.city
-                ? `${loc.suburb} · ${loc.city} · ${loc.province}`
-                : `${loc.city} · ${loc.province}`;
+                ? `${loc.suburb} · ${loc.city} · ${loc.country}`
+                : `${loc.city} · ${loc.country}`;
             })()}
           </p>
-          <h2 className="font-display text-base font-semibold text-slate-900 truncate">
+          <h2 className="font-display text-base font-bold text-[#111512] truncate">
             {spot.title}
           </h2>
         </div>
@@ -152,7 +152,7 @@ export function SpotDetailDrawer({
           type="button"
           onClick={onClose}
           aria-label="Close spot details"
-          className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer shrink-0"
+          className="p-2 text-[#5E6B5C] hover:text-[#111512] hover:bg-[#F4F8EE] rounded-full transition-colors cursor-pointer shrink-0"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -162,7 +162,7 @@ export function SpotDetailDrawer({
       <div className="flex-1 overflow-y-auto p-5 space-y-5">
         {/* Photo with optional Before / After switcher */}
         <div className="space-y-2">
-          <div className="aspect-4/3 w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+          <div className="aspect-4/3 w-full rounded-2xl overflow-hidden border border-[#DCE7CE] bg-[#F4F8EE]">
             <ResilientImage
               src={displayedPhoto}
               alt={`${spot.title} (${photoView} photo)`}
@@ -171,14 +171,14 @@ export function SpotDetailDrawer({
           </div>
 
           {spot.afterPhotoUrl && (
-            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-[#F4F8EE] border border-[#DCE7CE] rounded-full">
               <button
                 type="button"
                 onClick={() => setPhotoView('before')}
-                className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                className={`py-1.5 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                   photoView === 'before'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#111512] text-white shadow-xs'
+                    : 'text-[#5E6B5C] hover:text-[#111512]'
                 }`}
               >
                 Reported Photo
@@ -186,10 +186,10 @@ export function SpotDetailDrawer({
               <button
                 type="button"
                 onClick={() => setPhotoView('after')}
-                className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                className={`py-1.5 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                   photoView === 'after'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#111512] text-white shadow-xs'
+                    : 'text-[#5E6B5C] hover:text-[#111512]'
                 }`}
               >
                 After Cleanup
@@ -200,7 +200,7 @@ export function SpotDetailDrawer({
 
         {/* Unboxed Status & Metadata */}
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5E6B5C]">
             <span className={getStatusTextClass(spot.status)}>{getStatusLabel(spot.status)}</span>
             <span aria-hidden="true">·</span>
             <span className={getPriorityTextClass(spot.priority)}>
@@ -212,18 +212,18 @@ export function SpotDetailDrawer({
             <span>{formatRelativeTime(spot.createdAt)}</span>
           </div>
 
-          <p className="text-sm text-slate-700 leading-relaxed">{spot.description}</p>
+          <p className="text-sm text-[#435141] leading-relaxed">{spot.description}</p>
 
-          <div className="pt-1 space-y-1 text-xs text-slate-500">
-            <p className="text-slate-800 font-medium">{spot.address}</p>
-            <p className="font-mono tabular-nums text-slate-500">
+          <div className="pt-1 space-y-1 text-xs text-[#5E6B5C]">
+            <p className="text-[#111512] font-semibold">{spot.address}</p>
+            <p className="font-mono tabular-nums text-[#7B8C74]">
               {spot.lat.toFixed(5)}, {spot.lng.toFixed(5)}
             </p>
-            <p className="text-slate-600">
+            <p className="text-[#435141]">
               Waste types: {spot.wasteTypes.join(' · ')}
             </p>
             {spot.status === 'cleaned' && typeof spot.bagsCollected === 'number' && (
-              <p className="text-emerald-700 font-medium tabular-nums">
+              <p className="text-[#28643E] font-semibold tabular-nums">
                 Verified clean · {spot.bagsCollected} bags removed
               </p>
             )}
@@ -231,14 +231,14 @@ export function SpotDetailDrawer({
         </div>
 
         {/* Community Support & Primary Actions */}
-        <div className="space-y-3 pt-1 border-t border-slate-200">
+        <div className="space-y-3 pt-3 border-t border-[#DCE7CE]">
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => onUpvote(spot.id)}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer tabular-nums"
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] rounded-full transition-colors cursor-pointer tabular-nums"
             >
-              <ThumbsUp className="w-3.5 h-3.5" aria-hidden="true" />
+              <ThumbsUp className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
               <span>Priority Vote ({spot.upvotes})</span>
             </button>
 
@@ -246,7 +246,7 @@ export function SpotDetailDrawer({
               <button
                 type="button"
                 onClick={() => onHostEventForSpot(spot)}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#28643E] hover:bg-[#1F5132] rounded-full transition-colors cursor-pointer"
               >
                 <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Organize Cleanup</span>
@@ -259,7 +259,7 @@ export function SpotDetailDrawer({
                   <button
                     type="button"
                     onClick={() => setShowCompleteForm((prev) => !prev)}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
+                    className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1D5636] bg-[#EAF3DD] hover:bg-[#DCE9C8] border border-[#A9C689] rounded-full transition-colors cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Mark Cleaned</span>
@@ -275,7 +275,7 @@ export function SpotDetailDrawer({
                         setRlsError(err instanceof Error ? err.message : 'Unable to reopen spot.');
                       }
                     }}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                    className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#111512] bg-white hover:bg-[#F4F8EE] border border-[#C8D7B2] rounded-full transition-colors cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Reopen Spot</span>
@@ -286,26 +286,26 @@ export function SpotDetailDrawer({
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors cursor-pointer"
+                    className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-full transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Delete</span>
                   </button>
                 ) : (
-                  <div className="flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                  <div className="flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-full px-3 py-1.5">
                     <span className="text-[11px] font-medium text-red-800">Delete spot?</span>
                     <button
                       type="button"
                       disabled={deleting}
                       onClick={handleConfirmDelete}
-                      className="px-2 py-0.5 text-[11px] font-semibold text-white bg-red-700 hover:bg-red-800 rounded cursor-pointer disabled:opacity-60"
+                      className="px-2.5 py-0.5 text-[11px] font-semibold text-white bg-red-700 hover:bg-red-800 rounded-full cursor-pointer disabled:opacity-60"
                     >
                       {deleting ? '...' : 'Confirm'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                      className="px-2 py-0.5 text-[11px] font-medium text-[#5E6B5C] hover:text-[#111512] cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -316,17 +316,17 @@ export function SpotDetailDrawer({
           </div>
 
           {rlsError && (
-            <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800">
+            <div className="p-2.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-800">
               {rlsError}
             </div>
           )}
 
           {/* Row-Level Security status bar */}
-          <div className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-600">
+          <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#F4F8EE] border border-[#DCE7CE] rounded-2xl text-[11px] text-[#435141]">
             <div className="flex items-center gap-1.5 min-w-0">
               <ShieldCheck
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  spot.isOwner ? 'text-emerald-700' : 'text-slate-400'
+                  spot.isOwner ? 'text-[#28643E]' : 'text-[#7B8C74]'
                 }`}
                 aria-hidden="true"
               />
@@ -340,7 +340,7 @@ export function SpotDetailDrawer({
               <button
                 type="button"
                 onClick={() => onRequireAuth('Sign in to manage spots you reported.')}
-                className="font-semibold text-emerald-700 hover:text-emerald-800 shrink-0 cursor-pointer"
+                className="font-semibold text-[#28643E] hover:text-[#1B4A2D] shrink-0 cursor-pointer"
               >
                 Sign in
               </button>
@@ -352,14 +352,14 @@ export function SpotDetailDrawer({
         {showCompleteForm && (
           <form
             onSubmit={handleConfirmCleaned}
-            className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3"
+            className="p-4 bg-[#F4F8EE] border border-[#DCE7CE] rounded-2xl space-y-3"
           >
-            <h3 className="text-xs font-semibold text-slate-900">
+            <h3 className="text-xs font-bold text-[#111512]">
               Confirm Cleanup Completion
             </h3>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-[#111512] mb-1">
                 Bags Collected
               </label>
               <input
@@ -368,16 +368,16 @@ export function SpotDetailDrawer({
                 max={500}
                 value={bagsCollected}
                 onChange={(e) => setBagsCollected(e.target.value)}
-                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-emerald-700"
+                className="w-full px-3.5 py-2 text-sm font-mono tabular-nums bg-white border border-[#C8D7B2] rounded-full focus:outline-none focus:border-[#28643E]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-[#111512] mb-1">
                 After-Cleanup Photo (optional)
               </label>
-              <label className="flex items-center justify-center gap-2 px-3 py-2 bg-white border border-dashed border-slate-300 hover:border-emerald-700 rounded-lg text-xs font-medium text-slate-700 cursor-pointer transition-colors">
-                <Camera className="w-4 h-4 text-slate-500" aria-hidden="true" />
+              <label className="flex items-center justify-center gap-2 px-3 py-2.5 bg-white border border-dashed border-[#A9C689] hover:border-[#28643E] rounded-2xl text-xs font-semibold text-[#111512] cursor-pointer transition-colors">
+                <Camera className="w-4 h-4 text-[#28643E]" aria-hidden="true" />
                 <span>{afterPhotoUrl ? 'After photo attached' : 'Upload after photo'}</span>
                 <input
                   type="file"
@@ -393,14 +393,14 @@ export function SpotDetailDrawer({
               <button
                 type="button"
                 onClick={() => setShowCompleteForm(false)}
-                className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+                className="px-3 py-1.5 text-xs font-medium text-[#5E6B5C] hover:text-[#111512] cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submittingClean}
-                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 rounded-lg cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] disabled:opacity-60 rounded-full cursor-pointer"
               >
                 {submittingClean ? 'Saving...' : 'Save Cleaned Status'}
               </button>
@@ -409,23 +409,23 @@ export function SpotDetailDrawer({
         )}
 
         {/* FreeRoute (OSRM) Directions Card */}
-        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+        <div className="p-4 bg-[#F4F8EE] border border-[#DCE7CE] rounded-2xl space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold text-slate-900">
+            <h3 className="text-xs font-bold text-[#111512]">
               Route to Cleanup Site
             </h3>
             {route && (
               <button
                 type="button"
                 onClick={onClearRoute}
-                className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                className="text-xs font-semibold text-[#5E6B5C] hover:text-[#111512] cursor-pointer"
               >
                 Clear route
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-1 p-1 bg-slate-200/70 rounded-lg">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-white border border-[#DCE7CE] rounded-full">
             {(
               [
                 { id: 'foot', label: 'Walk' },
@@ -442,10 +442,10 @@ export function SpotDetailDrawer({
                     onRequestRoute(spot, mode.id);
                   }
                 }}
-                className={`py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                className={`py-1.5 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                   profile === mode.id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#28643E] text-white shadow-xs'
+                    : 'text-[#5E6B5C] hover:text-[#111512]'
                 }`}
               >
                 {mode.label}
@@ -457,7 +457,7 @@ export function SpotDetailDrawer({
             type="button"
             onClick={() => onRequestRoute(spot, profile)}
             disabled={routeLoading}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] disabled:opacity-60 rounded-full transition-colors cursor-pointer"
           >
             <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{routeLoading ? 'Calculating route...' : 'Show Route on Map'}</span>
@@ -466,12 +466,12 @@ export function SpotDetailDrawer({
           {routeError && <p className="text-xs text-red-700">{routeError}</p>}
 
           {route && (
-            <div className="pt-2 border-t border-slate-200 space-y-2">
+            <div className="pt-2 border-t border-[#DCE7CE] space-y-2">
               <div className="flex items-baseline justify-between text-xs">
-                <span className="font-mono tabular-nums font-semibold text-slate-900">
+                <span className="font-mono tabular-nums font-semibold text-[#111512]">
                   {formatDistance(route.distanceMeters)} · {formatDuration(route.durationSeconds)}
                 </span>
-                <span className="text-slate-500 capitalize">
+                <span className="text-[#5E6B5C] capitalize">
                   {route.isFallback ? 'Direct estimate' : `${route.profile} route`}
                 </span>
               </div>
@@ -480,7 +480,7 @@ export function SpotDetailDrawer({
                 <button
                   type="button"
                   onClick={onViewRouteOnMap}
-                  className="lg:hidden w-full py-2 px-3 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer transition-colors"
+                  className="lg:hidden w-full py-2 px-3 text-xs font-semibold text-[#1D5636] bg-white hover:bg-[#EAF3DD] border border-[#C8D7B2] rounded-full cursor-pointer transition-colors"
                 >
                   View Route on Full Map
                 </button>
@@ -491,7 +491,7 @@ export function SpotDetailDrawer({
                   <button
                     type="button"
                     onClick={() => setStepsExpanded((prev) => !prev)}
-                    className="flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                    className="flex items-center gap-1 text-xs font-semibold text-[#28643E] hover:text-[#1B4A2D] cursor-pointer"
                   >
                     <span>
                       {stepsExpanded
@@ -506,16 +506,16 @@ export function SpotDetailDrawer({
                   </button>
 
                   {stepsExpanded && (
-                    <ol className="mt-2 space-y-1.5 max-h-44 overflow-y-auto pr-1 text-xs text-slate-700">
+                    <ol className="mt-2 space-y-1.5 max-h-44 overflow-y-auto pr-1 text-xs text-[#435141]">
                       {route.steps.map((step, i) => (
                         <li
                           key={i}
-                          className="flex items-baseline justify-between gap-2 py-1 border-b border-slate-200/70 last:border-0"
+                          className="flex items-baseline justify-between gap-2 py-1 border-b border-[#DCE7CE] last:border-0"
                         >
                           <span>
                             {i + 1}. {step.instruction}
                           </span>
-                          <span className="font-mono tabular-nums text-slate-500 shrink-0">
+                          <span className="font-mono tabular-nums text-[#5E6B5C] shrink-0">
                             {formatDistance(step.distanceMeters)}
                           </span>
                         </li>
@@ -530,19 +530,19 @@ export function SpotDetailDrawer({
 
         {/* Linked Community Cleanup Events */}
         {linkedEvents.length > 0 && (
-          <div className="space-y-2 pt-2 border-t border-slate-200">
-            <h3 className="text-xs font-semibold text-slate-900">
+          <div className="space-y-2 pt-2 border-t border-[#DCE7CE]">
+            <h3 className="text-xs font-bold text-[#111512]">
               Scheduled Community Events
             </h3>
             <div className="space-y-2">
               {linkedEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  className="p-3 border border-slate-200 rounded-lg bg-white flex items-center justify-between gap-3"
+                  className="p-3 border border-[#DCE7CE] rounded-2xl bg-[#FBFDF8] flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900 truncate">{ev.title}</p>
-                    <p className="text-xs text-slate-500 truncate mt-0.5 tabular-nums">
+                    <p className="text-xs font-semibold text-[#111512] truncate">{ev.title}</p>
+                    <p className="text-xs text-[#5E6B5C] truncate mt-0.5 tabular-nums">
                       {formatEventDate(ev.date, ev.startTime)} ·{' '}
                       {ev.volunteerCount ?? ev.volunteers.length}/{ev.maxVolunteers} volunteers
                     </p>
@@ -550,7 +550,7 @@ export function SpotDetailDrawer({
                   <button
                     type="button"
                     onClick={() => onViewEventOnBoard(ev.id)}
-                    className="px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors shrink-0 cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold text-[#28643E] bg-[#EAF3DD] hover:bg-[#DCE9C8] rounded-full transition-colors shrink-0 cursor-pointer"
                   >
                     Open
                   </button>

@@ -25,6 +25,14 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const maplibreWorkerSrc = path.resolve(
+            __dirname,
+            'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs'
+          );
+          const maplibreWorkerDist = path.resolve(distDir, 'maplibre-gl-worker.mjs');
+          if (fs.existsSync(distDir) && fs.existsSync(maplibreWorkerSrc)) {
+            fs.copyFileSync(maplibreWorkerSrc, maplibreWorkerDist);
+          }
         },
       },
     ],

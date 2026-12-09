@@ -1,13 +1,14 @@
-import { MapPin, Plus, Search, ThumbsUp } from 'lucide-react';
-import type { CleanupSpot, SpotStatus } from '../types';
+import { ArrowRight, ChevronDown, MapPin, Plus, RotateCcw, ThumbsUp } from 'lucide-react';
+import type {
+  CleanupEvent,
+  CleanupSpot,
+  RecyclableListing,
+  RecyclingCompany,
+  SpotStatus,
+} from '../types';
 import type { SearchedSuburbPin } from './CleanupMap';
 import { ResilientImage } from './ResilientImage';
-import {
-  ProvinceLocationFilter,
-  type CityOption,
-  type SuburbOption,
-} from './ProvinceLocationFilter';
-import { inferSouthAfricanLocation, type SouthAfricanProvince } from '../utils/southAfrica';
+import { inferGlobalLocation } from '../utils/location';
 import {
   formatRelativeTime,
   getPriorityLabel,
@@ -16,26 +17,33 @@ import {
   getStatusTextClass,
 } from '../utils/formatters';
 
+export type MapFilterCategory = 'jobs' | 'spots' | 'recycle';
+
 interface SpotListPanelProps {
+  activeCategory: MapFilterCategory;
+  onCategoryChange: (category: MapFilterCategory) => void;
   spots: CleanupSpot[];
+  events: CleanupEvent[];
+  companies: RecyclingCompany[];
+  listings: RecyclableListing[];
   selectedSpotId: string | null;
+  selectedEventId?: string | null;
+  selectedRecycleId?: string | null;
   statusFilter: 'all' | SpotStatus;
-  searchQuery: string;
-  provinceFilter: 'all' | SouthAfricanProvince;
+  countryFilter: string;
   cityFilter: string;
   suburbFilter: string;
-  provinceCounts: Partial<Record<SouthAfricanProvince, number>>;
-  cityOptions: CityOption[];
-  suburbOptions: SuburbOption[];
   onStatusFilterChange: (filter: 'all' | SpotStatus) => void;
-  onSearchChange: (q: string) => void;
-  onChangeProvince: (province: 'all' | SouthAfricanProvince) => void;
-  onChangeCity: (city: string) => void;
-  onChangeSuburb: (suburb: string) => void;
   onClearRegionFilter: () => void;
   onSelectSpot: (spot: CleanupSpot) => void;
+  onSelectEvent: (event: CleanupEvent) => void;
+  onSelectCompany: (company: RecyclingCompany) => void;
+  onSelectListing: (listing: RecyclableListing) => void;
   onUpvoteSpot: (spotId: string) => void;
   onOpenReportModal: () => void;
+  onOpenCreateEvent?: () => void;
+  onOpenSellModal?: () => void;
+  onNavigateToMainPage?: (tab: 'board' | 'spots' | 'recycle') => void;
   searchedSuburbPin?: SearchedSuburbPin | null;
   onViewSearchedSuburbOnMap?: () => void;
   onReportAtSearchedSuburb?: (loc: SearchedSuburbPin) => void;
@@ -43,115 +51,190 @@ interface SpotListPanelProps {
 }
 
 export function SpotListPanel({
+  activeCategory,
+  onCategoryChange,
   spots,
+  events,
+  companies,
+  listings,
   selectedSpotId,
+  selectedEventId = null,
+  selectedRecycleId = null,
   statusFilter,
-  searchQuery,
-  provinceFilter,
+  countryFilter,
   cityFilter,
   suburbFilter,
-  provinceCounts,
-  cityOptions,
-  suburbOptions,
   onStatusFilterChange,
-  onSearchChange,
-  onChangeProvince,
-  onChangeCity,
-  onChangeSuburb,
   onClearRegionFilter,
   onSelectSpot,
+  onSelectEvent,
+  onSelectCompany,
+  onSelectListing,
   onUpvoteSpot,
   onOpenReportModal,
+  onOpenCreateEvent,
+  onOpenSellModal,
+  onNavigateToMainPage,
   searchedSuburbPin = null,
   onViewSearchedSuburbOnMap,
   onReportAtSearchedSuburb,
   loading,
 }: SpotListPanelProps) {
   const filters: { id: 'all' | SpotStatus; label: string }[] = [
-    { id: 'all', label: 'All' },
+    { id: 'all', label: 'All Statuses' },
     { id: 'needs_cleanup', label: 'Open' },
     { id: 'scheduled', label: 'Scheduled' },
     { id: 'cleaned', label: 'Cleaned' },
   ];
 
+  const hasRegionFilter =
+    countryFilter !== 'all' || cityFilter !== 'all' || suburbFilter !== 'all';
+
+  const recycleTotal = companies.length + listings.length;
+
+  const headerTitle =
+    activeCategory === 'jobs' ? (
+      <>
+        Cleanup <span className="text-[#4E8C56]">Jobs</span>
+      </>
+    ) : activeCategory === 'recycle' ? (
+      <>
+        Recycle <span className="text-[#4E8C56]">Market</span>
+      </>
+    ) : (
+      <>
+        Reported <span className="text-[#4E8C56]">Areas</span>
+      </>
+    );
+
+  const countLabel =
+    activeCategory === 'jobs'
+      ? `${events.length} ${events.length === 1 ? 'job' : 'jobs'}`
+      : activeCategory === 'recycle'
+      ? `${recycleTotal} ${recycleTotal === 1 ? 'item' : 'items'}`
+      : `${spots.length} ${spots.length === 1 ? 'site' : 'sites'}`;
+
+  const mainPageTarget: { tab: 'board' | 'spots' | 'recycle'; label: string } =
+    activeCategory === 'jobs'
+      ? { tab: 'board', label: 'Cleanup Jobs' }
+      : activeCategory === 'recycle'
+      ? { tab: 'recycle', label: 'Recycle Market' }
+      : { tab: 'spots', label: 'Reported Spots' };
+
   return (
-    <aside className="w-full lg:w-[400px] xl:w-[420px] bg-white lg:border-r border-slate-200 flex flex-col h-full shrink-0">
-      <div className="p-4 border-b border-slate-200 space-y-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <h1 className="font-display text-base font-semibold text-slate-900">
-            Reported Areas
-          </h1>
-          <span className="text-xs font-mono tabular-nums text-slate-500">
-            {spots.length} {spots.length === 1 ? 'site' : 'sites'}
-          </span>
-        </div>
-
-        {/* Live search */}
-        <div className="relative">
-          <Search
-            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search street, suburb, city, waste..."
-            aria-label="Search reported areas"
-            className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-emerald-700 transition-colors"
-          />
-        </div>
-
-        {/* Province, City & Suburb Filter Button */}
+    <aside className="w-full lg:w-[400px] xl:w-[420px] bg-white lg:border-r border-[#DCE7CE] flex flex-col h-full shrink-0">
+      <div className="p-4 border-b border-[#DCE7CE] space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <ProvinceLocationFilter
-            selectedProvince={provinceFilter}
-            selectedCity={cityFilter}
-            selectedSuburb={suburbFilter}
-            provinceCounts={provinceCounts}
-            cityOptions={cityOptions}
-            suburbOptions={suburbOptions}
-            onChangeProvince={onChangeProvince}
-            onChangeCity={onChangeCity}
-            onChangeSuburb={onChangeSuburb}
-            onClearAll={onClearRegionFilter}
-            align="left"
-          />
+          <h1 className="font-display text-[15px] sm:text-base font-bold text-[#111512] truncate">
+            {headerTitle}
+          </h1>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {activeCategory === 'spots' && (
+              <div className="relative inline-flex items-center">
+                <select
+                  value={statusFilter}
+                  onChange={(e) => onStatusFilterChange(e.target.value as 'all' | SpotStatus)}
+                  aria-label="Filter spots by status"
+                  className="appearance-none h-7 pl-2.5 pr-6 text-[11px] font-semibold bg-[#FBFDF8] hover:bg-white border border-[#C8D7B2] rounded-full text-[#111512] focus:outline-none focus:border-[#28643E] cursor-pointer transition-colors"
+                >
+                  {filters.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="w-3 h-3 text-[#5E6B5C] pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+              </div>
+            )}
+
+            {hasRegionFilter && (
+              <button
+                type="button"
+                onClick={onClearRegionFilter}
+                title="Reset area filter"
+                aria-label="Reset area filter"
+                className="h-7 px-2 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+              >
+                <RotateCcw className="w-3 h-3 text-[#28643E]" aria-hidden="true" />
+                <span className={activeCategory === 'spots' ? 'hidden xl:inline' : 'hidden sm:inline'}>
+                  All Areas
+                </span>
+              </button>
+            )}
+
+            {onNavigateToMainPage ? (
+              <button
+                type="button"
+                onClick={() => onNavigateToMainPage(mainPageTarget.tab)}
+                className="h-7 px-2.5 rounded-full bg-[#28643E] hover:bg-[#1F5132] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <span>{mainPageTarget.label}</span>
+                <ArrowRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+              </button>
+            ) : (
+              <span className="text-xs font-mono tabular-nums text-[#5E6B5C] whitespace-nowrap">
+                {countLabel}
+              </span>
+            )}
+          </div>
         </div>
 
-        {/* Segmented status filter */}
-        <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 rounded-lg">
-          {filters.map((f) => {
-            const active = statusFilter === f.id;
+        {/* 3 Filter Toggles: Jobs, Spots, Recycle */}
+        <div
+          role="tablist"
+          aria-label="Filter map list by Jobs, Spots, or Recycle"
+          className="grid grid-cols-3 gap-1 p-1 bg-[#F4F8EE] border border-[#DCE7CE] rounded-full"
+        >
+          {(
+            [
+              { id: 'jobs', label: 'Jobs', count: events.length },
+              { id: 'spots', label: 'Spots', count: spots.length },
+              { id: 'recycle', label: 'Recycle', count: recycleTotal },
+            ] as const
+          ).map((tab) => {
+            const active = activeCategory === tab.id;
             return (
               <button
-                key={f.id}
+                key={tab.id}
                 type="button"
-                onClick={() => onStatusFilterChange(f.id)}
-                className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                role="tab"
+                aria-selected={active}
+                onClick={() => onCategoryChange(tab.id)}
+                className={`h-8 sm:h-9 px-2 text-[11px] sm:text-xs font-semibold rounded-full transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
                   active
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#111512] text-white shadow-xs'
+                    : 'text-[#4D5E4E] hover:text-[#111512]'
                 }`}
               >
-                {f.label}
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono tabular-nums text-[10px] sm:text-[11px] ${
+                    active ? 'text-[#A9C689]' : 'text-[#7B8C74]'
+                  }`}
+                >
+                  ({tab.count})
+                </span>
               </button>
             );
           })}
         </div>
       </div>
 
-        {/* Scrollable spots list */}
-      <div className="flex-1 overflow-y-auto divide-y divide-slate-200">
+      {/* Scrollable list */}
+      <div className="flex-1 overflow-y-auto divide-y divide-[#E6EEDF]">
         {searchedSuburbPin && (
-          <div className="px-4 py-3 bg-emerald-50/80 border-b border-emerald-200 flex items-center justify-between gap-3">
+          <div className="px-4 py-3 bg-[#F4F8EE] border-b border-[#C8D7B2] flex items-center justify-between gap-3">
             <div className="flex items-start gap-2 min-w-0">
-              <MapPin className="w-4 h-4 text-[#3D634A] mt-0.5 shrink-0" aria-hidden="true" />
+              <MapPin className="w-4 h-4 text-[#D96D20] mt-0.5 shrink-0" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-900 truncate">
+                <p className="text-xs font-semibold text-[#111512] truncate">
                   {searchedSuburbPin.label}
                 </p>
-                <p className="text-[11px] text-slate-600 truncate">
+                <p className="text-[11px] text-[#5E6B5C] truncate">
                   Shown on map · {searchedSuburbPin.displayName}
                 </p>
               </div>
@@ -161,7 +244,7 @@ export function SpotListPanel({
                 <button
                   type="button"
                   onClick={onViewSearchedSuburbOnMap}
-                  className="lg:hidden px-2.5 py-1.5 text-[11px] font-semibold text-[#24412E] bg-white border border-emerald-300 rounded-lg cursor-pointer"
+                  className="lg:hidden px-3 py-1.5 text-[11px] font-semibold text-[#28643E] bg-white border border-[#C8D7B2] rounded-full cursor-pointer"
                 >
                   View Map
                 </button>
@@ -170,7 +253,7 @@ export function SpotListPanel({
                 <button
                   type="button"
                   onClick={() => onReportAtSearchedSuburb(searchedSuburbPin)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-[#3D634A] hover:bg-[#32523D] rounded-lg cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold text-white bg-[#111512] hover:bg-[#232A25] rounded-full cursor-pointer"
                 >
                   <Plus className="w-3 h-3" aria-hidden="true" />
                   <span>Report Here</span>
@@ -184,128 +267,367 @@ export function SpotListPanel({
           <div className="p-4 space-y-4">
             {[1, 2, 3].map((idx) => (
               <div key={idx} className="flex gap-3 animate-pulse">
-                <div className="w-24 h-20 rounded-lg bg-slate-200 shrink-0" />
+                <div className="w-24 h-20 rounded-2xl bg-[#EAF3DD] shrink-0" />
                 <div className="flex-1 space-y-2 py-1">
-                  <div className="h-4 bg-slate-200 rounded w-3/4" />
-                  <div className="h-3 bg-slate-100 rounded w-1/2" />
-                  <div className="h-3 bg-slate-100 rounded w-2/3" />
+                  <div className="h-4 bg-[#EAF3DD] rounded w-3/4" />
+                  <div className="h-3 bg-[#F4F8EE] rounded w-1/2" />
+                  <div className="h-3 bg-[#F4F8EE] rounded w-2/3" />
                 </div>
               </div>
             ))}
           </div>
-        ) : spots.length === 0 ? (
-          <div className="p-8 text-center space-y-3">
-            <p className="text-sm font-medium text-slate-900">No cleanup spots match this filter</p>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-              {searchedSuburbPin
-                ? `We centered the map on ${searchedSuburbPin.label}. You can report the first cleanup spot in this suburb or reset your filter.`
-                : 'Clear your province, location, or search filter, or report a new litter hotspot with a photo and map pin.'}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {(provinceFilter !== 'all' ||
-                cityFilter !== 'all' ||
-                suburbFilter !== 'all' ||
-                statusFilter !== 'all' ||
-                searchQuery.trim()) && (
+        ) : activeCategory === 'spots' ? (
+          spots.length === 0 ? (
+            <div className="p-8 text-center space-y-3">
+              <p className="text-sm font-semibold text-[#111512]">No cleanup spots match this filter</p>
+              <p className="text-xs text-[#5E6B5C] max-w-xs mx-auto leading-relaxed">
+                {searchedSuburbPin
+                  ? `We centered the map on ${searchedSuburbPin.label}. You can report the first cleanup spot in this area or reset your filter.`
+                  : 'Clear your country, location, or status filter, or report a new litter hotspot with a photo and map pin.'}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {(hasRegionFilter || statusFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearRegionFilter();
+                      onStatusFilterChange('all');
+                    }}
+                    className="px-4 py-2 text-xs font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] rounded-full transition-colors cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => {
-                    onClearRegionFilter();
-                    onStatusFilterChange('all');
-                    onSearchChange('');
-                  }}
-                  className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                  onClick={() =>
+                    searchedSuburbPin && onReportAtSearchedSuburb
+                      ? onReportAtSearchedSuburb(searchedSuburbPin)
+                      : onOpenReportModal()
+                  }
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] rounded-full transition-colors cursor-pointer"
                 >
-                  Reset Filters
+                  {searchedSuburbPin ? `Report in ${searchedSuburbPin.label}` : 'Report New Spot'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            spots.map((spot) => {
+              const isSelected = spot.id === selectedSpotId;
+              return (
+                <div
+                  key={spot.id}
+                  onClick={() => onSelectSpot(spot)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectSpot(spot);
+                    }
+                  }}
+                  className={`p-4 flex gap-3.5 transition-colors cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#28643E] ${
+                    isSelected ? 'bg-[#F4F8EE]' : 'bg-white hover:bg-[#F9FCF5]'
+                  }`}
+                >
+                  <div className="w-24 h-[74px] rounded-2xl overflow-hidden border border-[#DCE7CE] shrink-0 bg-[#F4F8EE]">
+                    <ResilientImage
+                      src={spot.status === 'cleaned' && spot.afterPhotoUrl ? spot.afterPhotoUrl : spot.photoUrl}
+                      alt={spot.title}
+                      fallbackLabel={spot.neighborhood}
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-0 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h2 className="text-sm font-semibold text-[#111512] truncate">
+                          {spot.title}
+                        </h2>
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5E6B5C]">
+                        <span className={getStatusTextClass(spot.status)}>
+                          {getStatusLabel(spot.status)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className={getPriorityTextClass(spot.priority)}>
+                          {getPriorityLabel(spot.priority)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{spot.neighborhood}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#7B8C74] truncate">
+                          {inferGlobalLocation(spot).country}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[#5E6B5C]">
+                      <span className="truncate">
+                        {spot.wasteTypes.slice(0, 2).join(', ')} · {formatRelativeTime(spot.createdAt)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onUpvoteSpot(spot.id);
+                        }}
+                        aria-label={`Support priority for ${spot.title} (${spot.upvotes} votes)`}
+                        className="flex items-center gap-1 text-xs font-mono tabular-nums text-[#5E6B5C] hover:text-[#28643E] px-2 py-0.5 rounded-full hover:bg-[#EAF3DD] transition-colors shrink-0 cursor-pointer"
+                      >
+                        <ThumbsUp className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{spot.upvotes}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )
+        ) : activeCategory === 'jobs' ? (
+          events.length === 0 ? (
+            <div className="p-8 text-center space-y-3">
+              <p className="text-sm font-semibold text-[#111512]">No cleanup jobs in this area</p>
+              <p className="text-xs text-[#5E6B5C] max-w-xs mx-auto leading-relaxed">
+                Clear your location filter or host a new community cleanup job to rally neighbors.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {hasRegionFilter && (
+                  <button
+                    type="button"
+                    onClick={onClearRegionFilter}
+                    className="px-4 py-2 text-xs font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] rounded-full transition-colors cursor-pointer"
+                  >
+                    Reset Area Filter
+                  </button>
+                )}
+                {onOpenCreateEvent && (
+                  <button
+                    type="button"
+                    onClick={onOpenCreateEvent}
+                    className="px-4 py-2 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] rounded-full transition-colors cursor-pointer"
+                  >
+                    Host Cleanup Job
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            events.map((ev) => {
+              const volunteerCount =
+                typeof ev.volunteerCount === 'number' ? ev.volunteerCount : ev.volunteers.length;
+              const isFull = volunteerCount >= ev.maxVolunteers;
+              const isSelected = ev.id === selectedEventId;
+              const rewardAmount = typeof ev.participantReward === 'number' ? ev.participantReward : 0;
+              const loc = inferGlobalLocation(ev);
+              return (
+                <div
+                  key={ev.id}
+                  onClick={() => onSelectEvent(ev)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectEvent(ev);
+                    }
+                  }}
+                  className={`p-4 flex gap-3.5 transition-colors cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#28643E] ${
+                    isSelected ? 'bg-[#F4F8EE]' : 'bg-white hover:bg-[#F9FCF5]'
+                  }`}
+                >
+                  <div className="w-24 h-[74px] rounded-2xl overflow-hidden border border-[#DCE7CE] shrink-0 bg-[#F4F8EE]">
+                    <ResilientImage
+                      src={ev.bannerUrl}
+                      alt={ev.title}
+                      fallbackLabel={ev.locationName}
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-0 flex flex-col justify-between">
+                    <div>
+                      <h2 className="text-sm font-semibold text-[#111512] truncate">{ev.title}</h2>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5E6B5C]">
+                        <span className={isFull ? 'font-semibold text-[#D96D20]' : 'font-semibold text-[#28643E]'}>
+                          {isFull ? 'Full' : 'Open Slots'}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">{ev.date}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{ev.locationName}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#7B8C74] truncate">{loc.country}</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[#5E6B5C]">
+                      <span className="truncate">
+                        {volunteerCount}/{ev.maxVolunteers} volunteers · {ev.organizer}
+                      </span>
+                      {rewardAmount > 0 && (
+                        <span className="font-mono tabular-nums font-semibold text-[#28643E] shrink-0">
+                          {ev.rewardCurrency || '$'}
+                          {rewardAmount}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )
+        ) : recycleTotal === 0 ? (
+          <div className="p-8 text-center space-y-3">
+            <p className="text-sm font-semibold text-[#111512]">No recycling activity in this area</p>
+            <p className="text-xs text-[#5E6B5C] max-w-xs mx-auto leading-relaxed">
+              Clear your location filter or list household recyclables for pickup or drop-off.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {hasRegionFilter && (
+                <button
+                  type="button"
+                  onClick={onClearRegionFilter}
+                  className="px-4 py-2 text-xs font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] rounded-full transition-colors cursor-pointer"
+                >
+                  Reset Area Filter
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() =>
-                  searchedSuburbPin && onReportAtSearchedSuburb
-                    ? onReportAtSearchedSuburb(searchedSuburbPin)
-                    : onOpenReportModal()
-                }
-                className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors cursor-pointer"
-              >
-                {searchedSuburbPin ? `Report in ${searchedSuburbPin.label}` : 'Report New Spot'}
-              </button>
+              {onOpenSellModal && (
+                <button
+                  type="button"
+                  onClick={onOpenSellModal}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] rounded-full transition-colors cursor-pointer"
+                >
+                  Sell Recyclables
+                </button>
+              )}
             </div>
           </div>
         ) : (
-          spots.map((spot) => {
-            const isSelected = spot.id === selectedSpotId;
-            return (
-              <div
-                key={spot.id}
-                onClick={() => onSelectSpot(spot)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectSpot(spot);
-                  }
-                }}
-                className={`p-4 flex gap-3.5 transition-colors cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-emerald-700 ${
-                  isSelected ? 'bg-emerald-50/60' : 'bg-white hover:bg-slate-50'
-                }`}
-              >
-                <div className="w-24 h-[72px] rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-slate-100">
-                  <ResilientImage
-                    src={spot.status === 'cleaned' && spot.afterPhotoUrl ? spot.afterPhotoUrl : spot.photoUrl}
-                    alt={spot.title}
-                    fallbackLabel={spot.neighborhood}
-                  />
-                </div>
+          <>
+            {companies.map((company) => {
+              const isSelected = selectedRecycleId === company.id;
+              const loc = inferGlobalLocation(company);
+              const topRate = company.rates[0];
+              return (
+                <div
+                  key={company.id}
+                  onClick={() => onSelectCompany(company)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectCompany(company);
+                    }
+                  }}
+                  className={`p-4 flex gap-3.5 transition-colors cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#28643E] ${
+                    isSelected ? 'bg-[#F4F8EE]' : 'bg-white hover:bg-[#F9FCF5]'
+                  }`}
+                >
+                  <div className="w-24 h-[74px] rounded-2xl overflow-hidden border border-[#DCE7CE] shrink-0 bg-[#F4F8EE]">
+                    <ResilientImage
+                      src={company.bannerUrl || '/src/assets/images/recycle_facility_depot_1796477925003.jpg'}
+                      alt={company.name}
+                      fallbackLabel={company.neighborhood}
+                    />
+                  </div>
 
-                <div className="flex-1 min-w-0 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="text-sm font-semibold text-slate-900 truncate">
-                        {spot.title}
+                  <div className="flex-1 min-w-0 flex flex-col justify-between">
+                    <div>
+                      <h2 className="text-sm font-semibold text-[#111512] truncate">
+                        {company.name}
                       </h2>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5E6B5C]">
+                        <span className="font-semibold text-[#28643E]">Buy-Back Hub</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{company.pickupAvailable ? 'Pickup' : 'Drop-off'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{company.neighborhood}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#7B8C74] truncate">{loc.country}</span>
+                      </div>
                     </div>
 
-                    {/* Zero-pill unboxed metadata */}
-                    <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
-                      <span className={getStatusTextClass(spot.status)}>
-                        {getStatusLabel(spot.status)}
+                    <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[#5E6B5C]">
+                      <span className="truncate">
+                        {topRate
+                          ? `${topRate.material} · ${company.currency} ${topRate.pricePerKg.toFixed(2)}/kg`
+                          : company.operatingHours}
                       </span>
-                      <span aria-hidden="true">·</span>
-                      <span className={getPriorityTextClass(spot.priority)}>
-                        {getPriorityLabel(spot.priority)}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="truncate">{spot.neighborhood}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-slate-400 truncate">
-                        {inferSouthAfricanLocation(spot).province}
+                      <span className="text-[11px] font-semibold text-[#28643E] shrink-0">
+                        {company.rates.length} {company.rates.length === 1 ? 'rate' : 'rates'}
                       </span>
                     </div>
-                  </div>
-
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-500">
-                    <span className="truncate">
-                      {spot.wasteTypes.slice(0, 2).join(', ')} · {formatRelativeTime(spot.createdAt)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onUpvoteSpot(spot.id);
-                      }}
-                      aria-label={`Support priority for ${spot.title} (${spot.upvotes} votes)`}
-                      className="flex items-center gap-1 text-xs font-mono tabular-nums text-slate-600 hover:text-emerald-700 px-1.5 py-0.5 rounded hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
-                    >
-                      <ThumbsUp className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{spot.upvotes}</span>
-                    </button>
                   </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+
+            {listings.map((listing) => {
+              const isSelected = selectedRecycleId === listing.id;
+              const loc = inferGlobalLocation(listing);
+              return (
+                <div
+                  key={listing.id}
+                  onClick={() => onSelectListing(listing)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectListing(listing);
+                    }
+                  }}
+                  className={`p-4 flex gap-3.5 transition-colors cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#28643E] ${
+                    isSelected ? 'bg-[#F4F8EE]' : 'bg-white hover:bg-[#F9FCF5]'
+                  }`}
+                >
+                  <div className="w-24 h-[74px] rounded-2xl overflow-hidden border border-[#DCE7CE] shrink-0 bg-[#F4F8EE]">
+                    <ResilientImage
+                      src={listing.photoUrl || '/src/assets/images/home_sorted_plastics_1796477925798.jpg'}
+                      alt={listing.title}
+                      fallbackLabel={listing.neighborhood}
+                    />
+                  </div>
+
+                  <div className="flex-1 min-w-0 flex flex-col justify-between">
+                    <div>
+                      <h2 className="text-sm font-semibold text-[#111512] truncate">
+                        {listing.title}
+                      </h2>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5E6B5C]">
+                        <span className="font-semibold text-[#C69224]">Recyclable Lot</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{listing.material}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{listing.neighborhood}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#7B8C74] truncate">{loc.country}</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between gap-2 text-xs text-[#5E6B5C]">
+                      <span className="truncate font-mono tabular-nums">
+                        {listing.weightKg} kg
+                        {typeof listing.askingPricePerKg === 'number'
+                          ? ` · ${listing.currency} ${listing.askingPricePerKg.toFixed(2)}/kg`
+                          : ''}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#5E6B5C] shrink-0">
+                        {listing.status === 'collected_paid'
+                          ? 'Paid'
+                          : listing.status === 'offer_accepted'
+                          ? 'Accepted'
+                          : 'Available'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </>
         )}
       </div>
     </aside>

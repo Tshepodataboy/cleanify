@@ -1,50 +1,57 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
+  Banknote,
   Calendar,
-  Check,
   ChevronDown,
-  ChevronRight,
-  Compass,
+  Clock,
   Lock,
   MapPin,
   MessageSquare,
+  Navigation,
   Package,
   Plus,
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
   Unlock,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
-import type { CleanupEvent, CleanupSpot, EventVolunteer } from '../types';
+import type { AuthUser, CleanupEvent, CleanupSpot, EventVolunteer } from '../types';
 import { api } from '../api/client';
 import { ResilientImage } from './ResilientImage';
+import { BotanicalWaveBackdrop } from './EcoIllustrations';
 import {
-  ProvinceLocationFilter,
+  LocationFilter,
   type CityOption,
+  type CountryOption,
   type SuburbOption,
-} from './ProvinceLocationFilter';
-import { inferSouthAfricanLocation, type SouthAfricanProvince } from '../utils/southAfrica';
+} from './LocationFilter';
+import { formatKmAway, haversineKm, inferGlobalLocation } from '../utils/location';
 import { formatEventDate, formatRelativeTime } from '../utils/formatters';
 
 interface CommunityBoardProps {
   events: CleanupEvent[];
   spots: CleanupSpot[];
+  currentUser: AuthUser | null;
   highlightedEventId: string | null;
-  provinceFilter: 'all' | SouthAfricanProvince;
+  userLocation?: { lat: number; lng: number } | null;
+  countryFilter: string;
   cityFilter: string;
   suburbFilter: string;
-  onChangeProvince: (province: 'all' | SouthAfricanProvince) => void;
+  onChangeCountry: (country: string) => void;
   onChangeCity: (city: string) => void;
   onChangeSuburb: (suburb: string) => void;
   onClearRegionFilter: () => void;
   onOpenCreateEvent: () => void;
-  onExploreMap?: () => void;
+  onRequireAuth: (reason: string) => void;
   onViewOnMap: (event: CleanupEvent) => void;
-  onRsvp: (eventId: string, name: string, action: 'join' | 'leave') => Promise<void>;
-  onAddComment: (eventId: string, author: string, text: string) => Promise<void>;
+  onRouteToEvent: (event: CleanupEvent) => void;
+  onRsvp: (eventId: string, action: 'join' | 'leave') => Promise<void>;
+  onAddComment: (eventId: string, text: string) => Promise<void>;
+  onDeleteEvent: (eventId: string) => Promise<void>;
   reporterTokens?: Record<string, string>;
   unlockedVolunteers?: Record<string, EventVolunteer[]>;
   onUnlockVolunteers?: (
@@ -60,102 +67,107 @@ function getVolunteerCount(ev: CleanupEvent): number {
   return typeof ev.volunteerCount === 'number' ? ev.volunteerCount : ev.volunteers.length;
 }
 
+function formatCompactDate(dateStr: string): string {
+  const parsed = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function formatRewardAmount(amount?: number, currency = '$'): string | null {
+  if (typeof amount !== 'number' || amount <= 0) return null;
+  const formatted = amount.toLocaleString(undefined, {
+    maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+  });
+  return `${currency}${formatted}`;
+}
+
 export function CommunityBoard({
   events,
   spots,
+  currentUser,
   highlightedEventId,
-  provinceFilter,
+  userLocation = null,
+  countryFilter,
   cityFilter,
   suburbFilter,
-  onChangeProvince,
+  onChangeCountry,
   onChangeCity,
   onChangeSuburb,
   onClearRegionFilter,
   onOpenCreateEvent,
-  onExploreMap,
+  onRequireAuth,
   onViewOnMap,
+  onRouteToEvent,
   onRsvp,
   onAddComment,
+  onDeleteEvent,
   reporterTokens = {},
   unlockedVolunteers = {},
   onUnlockVolunteers,
   onLockVolunteers,
   onRefreshVolunteers,
 }: CommunityBoardProps) {
-  const [volunteerName, setVolunteerName] = useState<string>(() => {
-    try {
-      return localStorage.getItem('cleancommons_name') || '';
-    } catch {
-      return '';
-    }
-  });
-  const [namePromptEventId, setNamePromptEventId] = useState<string | null>(null);
-  const [draftName, setDraftName] = useState('');
   const [selectedEventId, setSelectedEventId] = useState<string | null>(
     highlightedEventId || events[0]?.id || null
   );
-  const [mobileShowingDetail, setMobileShowingDetail] = useState<boolean>(
-    Boolean(highlightedEventId)
-  );
+  const [showingDetail, setShowingDetail] = useState<boolean>(Boolean(highlightedEventId));
   const [commentText, setCommentText] = useState<Record<string, string>>({});
+  const [filterMode, setFilterMode] = useState<'all' | 'open_spots' | 'joined' | 'owned'>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterMode, setFilterMode] = useState<'all' | 'open_spots' | 'joined'>('all');
+  const [cardPhotoIndex, setCardPhotoIndex] = useState<Record<string, number>>({});
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
-  const [joinedEventIds, setJoinedEventIds] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem('cleancommons_joined_events');
-      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
-      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-    } catch {
-      return [];
-    }
-  });
+  const [actionError, setActionError] = useState<string | null>(null);
+
   const [unlockFormOpenFor, setUnlockFormOpenFor] = useState<string | null>(null);
   const [authReporterName, setAuthReporterName] = useState('');
   const [authPasscode, setAuthPasscode] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [confirmDeleteEventId, setConfirmDeleteEventId] = useState<string | null>(null);
+  const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
 
   useEffect(() => {
     if (highlightedEventId) {
       setSelectedEventId(highlightedEventId);
-      setMobileShowingDetail(true);
+      setShowingDetail(true);
     }
   }, [highlightedEventId]);
 
-  const totalVolunteers = events.reduce((acc, ev) => acc + getVolunteerCount(ev), 0);
-  const openSpotsCount = spots.filter((s) => s.status !== 'cleaned').length;
-  const cleanedCount = spots.filter((s) => s.status === 'cleaned').length;
+  useEffect(() => {
+    if (!showingDetail) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowingDetail(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showingDetail]);
 
-  const isEventJoinedByMe = (evId: string) => joinedEventIds.includes(evId);
-
-  const persistJoinedIds = (nextIds: string[]) => {
-    setJoinedEventIds(nextIds);
-    try {
-      localStorage.setItem('cleancommons_joined_events', JSON.stringify(nextIds));
-    } catch {
-      // Ignore storage error
+  useEffect(() => {
+    if (!currentUser && (filterMode === 'owned' || filterMode === 'joined')) {
+      setFilterMode('all');
     }
-  };
+  }, [currentUser, filterMode]);
 
-  const { provinceCounts, cityOptions, suburbOptions } = useMemo(() => {
-    const counts: Partial<Record<SouthAfricanProvince, number>> = {};
+  const { countryOptions, cityOptions, suburbOptions } = useMemo(() => {
+    const countryMap = new Map<string, number>();
     const cityMap = new Map<string, CityOption>();
     const suburbMap = new Map<string, SuburbOption>();
 
     events.forEach((ev) => {
-      const loc = inferSouthAfricanLocation(ev);
-      counts[loc.province] = (counts[loc.province] || 0) + 1;
+      const loc = inferGlobalLocation(ev);
+      countryMap.set(loc.country, (countryMap.get(loc.country) || 0) + 1);
 
-      const cityKey = `${loc.province}::${loc.city}`;
+      const cityKey = `${loc.country}::${loc.city}`;
       const existingCity = cityMap.get(cityKey);
       if (existingCity) {
         existingCity.count += 1;
       } else {
-        cityMap.set(cityKey, { name: loc.city, province: loc.province, count: 1 });
+        cityMap.set(cityKey, { name: loc.city, country: loc.country, count: 1 });
       }
 
-      const subKey = `${loc.province}::${loc.city}::${loc.suburb}`;
+      const subKey = `${loc.country}::${loc.city}::${loc.suburb}`;
       const existingSub = suburbMap.get(subKey);
       if (existingSub) {
         existingSub.count += 1;
@@ -163,23 +175,28 @@ export function CommunityBoard({
         suburbMap.set(subKey, {
           name: loc.suburb,
           city: loc.city,
-          province: loc.province,
+          country: loc.country,
           count: 1,
         });
       }
     });
 
+    const countries: CountryOption[] = Array.from(countryMap.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+
     return {
-      provinceCounts: counts,
+      countryOptions: countries,
       cityOptions: Array.from(cityMap.values()).sort((a, b) => a.name.localeCompare(b.name)),
       suburbOptions: Array.from(suburbMap.values()).sort((a, b) => a.name.localeCompare(b.name)),
     };
   }, [events]);
 
   const regionAndSearchMatched = useMemo(() => {
-    return events.filter((ev) => {
-      const loc = inferSouthAfricanLocation(ev);
-      if (provinceFilter !== 'all' && loc.province !== provinceFilter) {
+    const q = searchQuery.trim().toLowerCase();
+    const matched = events.filter((ev) => {
+      const loc = inferGlobalLocation(ev);
+      if (countryFilter !== 'all' && loc.country !== countryFilter) {
         return false;
       }
       if (cityFilter !== 'all' && loc.city !== cityFilter) {
@@ -188,36 +205,44 @@ export function CommunityBoard({
       if (suburbFilter !== 'all' && loc.suburb !== suburbFilter) {
         return false;
       }
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const hay =
-          `${ev.title} ${ev.locationName} ${ev.meetingPoint} ${ev.organizer} ${loc.province} ${loc.city} ${loc.suburb}`.toLowerCase();
+      if (q) {
+        const hay = `${ev.title} ${ev.description} ${ev.locationName} ${ev.meetingPoint} ${ev.organizer} ${ev.date} ${ev.suppliesProvided.join(' ')} ${loc.country} ${loc.city} ${loc.suburb}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [events, provinceFilter, cityFilter, suburbFilter, searchQuery]);
+    if (!userLocation) return matched;
+    return [...matched].sort(
+      (a, b) =>
+        haversineKm(userLocation.lat, userLocation.lng, a.lat, a.lng) -
+        haversineKm(userLocation.lat, userLocation.lng, b.lat, b.lng)
+    );
+  }, [events, countryFilter, cityFilter, suburbFilter, userLocation, searchQuery]);
 
   const tabCounts = useMemo(() => {
     const all = regionAndSearchMatched.length;
     const open_spots = regionAndSearchMatched.filter(
       (ev) => getVolunteerCount(ev) < ev.maxVolunteers
     ).length;
-    const joined = regionAndSearchMatched.filter((ev) => joinedEventIds.includes(ev.id)).length;
-    return { all, open_spots, joined };
-  }, [regionAndSearchMatched, joinedEventIds]);
+    const joined = regionAndSearchMatched.filter((ev) => Boolean(ev.hasJoined)).length;
+    const owned = regionAndSearchMatched.filter((ev) => Boolean(ev.isOwner)).length;
+    return { all, open_spots, joined, owned };
+  }, [regionAndSearchMatched]);
 
   const filteredEvents = useMemo(() => {
     return regionAndSearchMatched.filter((ev) => {
       if (filterMode === 'open_spots' && getVolunteerCount(ev) >= ev.maxVolunteers) {
         return false;
       }
-      if (filterMode === 'joined') {
-        if (!joinedEventIds.includes(ev.id)) return false;
+      if (filterMode === 'joined' && !ev.hasJoined) {
+        return false;
+      }
+      if (filterMode === 'owned' && !ev.isOwner) {
+        return false;
       }
       return true;
     });
-  }, [regionAndSearchMatched, filterMode, joinedEventIds]);
+  }, [regionAndSearchMatched, filterMode]);
 
   useEffect(() => {
     if (filteredEvents.length === 0) {
@@ -232,73 +257,32 @@ export function CommunityBoard({
 
   const activeEventIndex = filteredEvents.findIndex((ev) => ev.id === selectedEventId);
   const activeEvent = activeEventIndex >= 0 ? filteredEvents[activeEventIndex] : null;
-  const activeEventLocation = activeEvent ? inferSouthAfricanLocation(activeEvent) : null;
+  const activeEventLocation = activeEvent ? inferGlobalLocation(activeEvent) : null;
 
-  // Auto-load private volunteers when switching to an event whose spot/event already has an unlocked Bearer token in memory
   useEffect(() => {
     if (!activeEvent) return;
     const hasToken = Boolean(
-      reporterTokens[`event:${activeEvent.id}`] ||
+      activeEvent.isOwner ||
+        reporterTokens[`event:${activeEvent.id}`] ||
         (activeEvent.spotId ? reporterTokens[`spot:${activeEvent.spotId}`] : undefined)
     );
-    if (hasToken && !unlockedVolunteers[activeEvent.id]) {
+    if (hasToken && !unlockedVolunteers[activeEvent.id] && activeEvent.volunteers.length === 0) {
       onRefreshVolunteers?.(activeEvent);
     }
   }, [activeEvent, reporterTokens, unlockedVolunteers, onRefreshVolunteers]);
 
-  const persistName = (name: string) => {
-    const trimmed = name.trim();
-    setVolunteerName(trimmed);
-    try {
-      localStorage.setItem('cleancommons_name', trimmed);
-    } catch {
-      // Ignore storage error
-    }
-    return trimmed;
-  };
-
   const handleToggleJoin = async (ev: CleanupEvent) => {
-    const isJoined = isEventJoinedByMe(ev.id);
-
-    if (isJoined) {
-      setBusyEventId(ev.id);
-      try {
-        await onRsvp(ev.id, volunteerName.trim() || 'Neighbor', 'leave');
-        persistJoinedIds(joinedEventIds.filter((id) => id !== ev.id));
-      } finally {
-        setBusyEventId(null);
-      }
+    if (!currentUser) {
+      onRequireAuth(`Sign in to register for "${ev.title}".`);
       return;
     }
-
-    if (!volunteerName.trim()) {
-      setDraftName('');
-      setNamePromptEventId(ev.id);
-      return;
-    }
-
+    setActionError(null);
+    const isJoined = Boolean(ev.hasJoined);
     setBusyEventId(ev.id);
     try {
-      await onRsvp(ev.id, volunteerName, 'join');
-      if (!joinedEventIds.includes(ev.id)) {
-        persistJoinedIds([...joinedEventIds, ev.id]);
-      }
-    } finally {
-      setBusyEventId(null);
-    }
-  };
-
-  const handleConfirmJoinName = async (e: React.FormEvent, eventId: string) => {
-    e.preventDefault();
-    const cleaned = persistName(draftName);
-    if (!cleaned) return;
-    setBusyEventId(eventId);
-    try {
-      await onRsvp(eventId, cleaned, 'join');
-      if (!joinedEventIds.includes(eventId)) {
-        persistJoinedIds([...joinedEventIds, eventId]);
-      }
-      setNamePromptEventId(null);
+      await onRsvp(ev.id, isJoined ? 'leave' : 'join');
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to update registration.');
     } finally {
       setBusyEventId(null);
     }
@@ -339,38 +323,69 @@ export function CommunityBoard({
 
   const handleSubmitComment = async (e: React.FormEvent, eventId: string) => {
     e.preventDefault();
+    if (!currentUser) {
+      onRequireAuth('Sign in to post a coordination note.');
+      return;
+    }
     const text = (commentText[eventId] || '').trim();
     if (!text) return;
-    const author = volunteerName.trim() || 'Neighbor';
+    setActionError(null);
     setBusyEventId(eventId);
     try {
-      await onAddComment(eventId, author, text);
+      await onAddComment(eventId, text);
       setCommentText((prev) => ({ ...prev, [eventId]: '' }));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to post note.');
     } finally {
       setBusyEventId(null);
     }
   };
 
+  const handleConfirmDeleteEvent = async (eventId: string) => {
+    setActionError(null);
+    setDeletingEventId(eventId);
+    try {
+      await onDeleteEvent(eventId);
+      setConfirmDeleteEventId(null);
+      setShowingDetail(false);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to delete event.');
+    } finally {
+      setDeletingEventId(null);
+    }
+  };
+
   const handleSelectEvent = (eventId: string) => {
+    setActionError(null);
+    setConfirmDeleteEventId(null);
     setSelectedEventId(eventId);
-    setMobileShowingDetail(true);
+    setShowingDetail(true);
   };
 
-  const handleCycleNextEvent = () => {
-    if (filteredEvents.length === 0) return;
-    const nextIdx = activeEventIndex >= 0 ? (activeEventIndex + 1) % filteredEvents.length : 0;
-    setSelectedEventId(filteredEvents[nextIdx].id);
-  };
+  const hasActiveFilter =
+    countryFilter !== 'all' ||
+    cityFilter !== 'all' ||
+    suburbFilter !== 'all' ||
+    filterMode !== 'all' ||
+    Boolean(searchQuery.trim());
 
-  // Visible thumbnail slice for the notched left rail (keeps rail tidy and highlights selected)
-  const railEvents = useMemo(() => {
-    if (filteredEvents.length <= 5) return filteredEvents;
-    const idx = Math.max(0, activeEventIndex);
-    const start = Math.max(0, Math.min(idx - 2, filteredEvents.length - 5));
-    return filteredEvents.slice(start, start + 5);
-  }, [filteredEvents, activeEventIndex]);
+  const openSpotCount = useMemo(
+    () => spots.filter((s) => s.status !== 'cleaned').length,
+    [spots]
+  );
 
-  const activeIsJoined = Boolean(activeEvent && isEventJoinedByMe(activeEvent.id));
+  const jobTabs = [
+    { id: 'all' as const, label: 'All Jobs', count: tabCounts.all },
+    { id: 'open_spots' as const, label: 'Open Slots', count: tabCounts.open_spots },
+    ...(currentUser
+      ? [
+          { id: 'joined' as const, label: 'My RSVPs', count: tabCounts.joined },
+          { id: 'owned' as const, label: 'My Posts', count: tabCounts.owned },
+        ]
+      : []),
+  ];
+
+  const activeIsJoined = Boolean(activeEvent?.hasJoined);
   const activeVolunteerCount = activeEvent ? getVolunteerCount(activeEvent) : 0;
   const activeIsFull = Boolean(
     activeEvent && activeVolunteerCount >= activeEvent.maxVolunteers
@@ -379,481 +394,485 @@ export function CommunityBoard({
     ? reporterTokens[`event:${activeEvent.id}`] ||
       (activeEvent.spotId ? reporterTokens[`spot:${activeEvent.spotId}`] : undefined)
     : undefined;
-  const activeUnlockedRoster = activeEvent ? unlockedVolunteers[activeEvent.id] : undefined;
+  const activeUnlockedRoster = activeEvent
+    ? unlockedVolunteers[activeEvent.id] ||
+      (activeEvent.isOwner && activeEvent.volunteers.length > 0
+        ? activeEvent.volunteers
+        : undefined)
+    : undefined;
+  const canViewRoster = Boolean(
+    activeEvent && (activeEvent.isOwner || activeReporterToken) && activeUnlockedRoster
+  );
 
-  const renderDetailSpotlight = (isMobileScreen: boolean) => {
-    if (!activeEvent || !activeEventLocation) {
-      return (
-        <div className="bg-[#436C51] text-white rounded-[28px] p-8 text-center space-y-3 border border-white/15">
-          <p className="font-display text-xl font-bold text-[#F2F0C9]">
-            No cleanup selected
-          </p>
-          <p className="text-sm text-white/80">
-            Select a neighborhood cleanup drive from the list or adjust your South Africa filters to inspect details.
-          </p>
-        </div>
-      );
-    }
+  const renderDetailSpotlight = () => {
+    if (!activeEvent || !activeEventLocation) return null;
 
-    const displayNumber = activeEventIndex >= 0 ? activeEventIndex + 1 : 1;
+    const activeRewardLabel = formatRewardAmount(
+      activeEvent.participantReward,
+      activeEvent.rewardCurrency
+    );
+    const activeLinkedSpot = activeEvent.spotId
+      ? spots.find((s) => s.id === activeEvent.spotId)
+      : undefined;
+    const activePhotos = [
+      activeEvent.bannerUrl,
+      ...(activeLinkedSpot?.photoUrl && activeLinkedSpot.photoUrl !== activeEvent.bannerUrl
+        ? [activeLinkedSpot.photoUrl]
+        : []),
+      ...(activeLinkedSpot?.afterPhotoUrl ? [activeLinkedSpot.afterPhotoUrl] : []),
+    ].filter(Boolean);
+    const activePhotoIdx = Math.min(
+      cardPhotoIndex[activeEvent.id] || 0,
+      Math.max(activePhotos.length - 1, 0)
+    );
+    const activeHeroUrl = activePhotos[activePhotoIdx] || activeEvent.bannerUrl;
+    const activeStatusLabel = activeIsJoined
+      ? 'Registered'
+      : activeEvent.isOwner
+      ? 'Your Post'
+      : activeIsFull
+      ? 'Crew Full'
+      : 'Open Slots';
 
     return (
-      <div
-        className={`bg-[#436C51] text-white flex flex-col overflow-hidden ${
-          isMobileScreen
-            ? 'min-h-full flex-1'
-            : 'rounded-[28px] shadow-lg border border-[#355840]/40 lg:sticky lg:top-6'
-        }`}
-      >
-        {/* Top Bar inside Sage Detail View */}
-        <div className="px-4 sm:px-5 pt-4 pb-3 flex items-center justify-between gap-3 border-b border-white/10">
-          <div className="flex items-center gap-2">
-            {isMobileScreen ? (
-              <button
-                type="button"
-                onClick={() => setMobileShowingDetail(false)}
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-white hover:text-[#F2F0C9] py-1 pr-2 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                <span>Back</span>
-              </button>
-            ) : (
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#E9E8B8]">
-                Drive Spotlight
-              </span>
+      <div className="w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[88dvh] bg-white text-[#111512] rounded-t-[26px] sm:rounded-[28px] shadow-2xl border border-[#DCE7CE] flex flex-col overflow-hidden">
+        {/* Clean Top Modal Header Bar */}
+        <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-[#E6EEDF] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-semibold text-[#28643E] truncate">
+              {activeStatusLabel}
+            </span>
+            {activeEvent.isOwner && (
+              <>
+                <span aria-hidden="true" className="text-[#C8D7B2]">·</span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#111512] shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                  <span>Host</span>
+                </span>
+              </>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onViewOnMap(activeEvent)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
-          >
-            <MapPin className="w-3.5 h-3.5 text-[#F2F0C9]" aria-hidden="true" />
-            <span>View on Map</span>
-          </button>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onRouteToEvent(activeEvent)}
+              className="h-8 px-3 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Navigation className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+              <span>Route</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewOnMap(activeEvent)}
+              className="h-8 px-3 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <MapPin className="w-3.5 h-3.5 text-[#D96D20]" aria-hidden="true" />
+              <span className="hidden sm:inline">View on Map</span>
+              <span className="sm:hidden">Map</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowingDetail(false)}
+              aria-label="Close cleanup details"
+              className="w-8 h-8 rounded-full bg-[#F4F8EE] hover:bg-[#E6EEDF] text-[#111512] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        {/* Split Notched Body: Left Ivory Thumbnail Rail + Right Sage Content */}
-        <div className="flex flex-1 min-h-0">
-          {/* Left Vertical Thumbnail Rail with Curved Connected Tab */}
-          {railEvents.length > 0 && (
-            <aside
-              aria-label="Quick switch cleanup events"
-              className="w-[74px] sm:w-[88px] shrink-0 bg-[#F7F9F6] py-3 pl-2 flex flex-col items-end justify-between rounded-tr-[24px] rounded-br-[24px] my-2"
-            >
-              <div className="w-full space-y-2.5 flex flex-col items-end">
-                {railEvents.map((ev) => {
-                  const isSelected = ev.id === activeEvent.id;
-                  return (
-                    <button
-                      key={ev.id}
-                      type="button"
-                      onClick={() => setSelectedEventId(ev.id)}
-                      title={ev.title}
-                      aria-label={`Select ${ev.title}`}
-                      className={`relative w-full flex items-center justify-center py-1.5 pl-1.5 pr-2 transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#436C51] rounded-l-[20px]'
-                          : 'hover:bg-[#E7EEE8] rounded-l-xl'
-                      }`}
-                    >
-                      <div
-                        className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden border-2 transition-transform ${
-                          isSelected
-                            ? 'border-[#EAE8BA] scale-105 shadow-sm'
-                            : 'border-white shadow-xs opacity-85 hover:opacity-100'
-                        }`}
-                      >
-                        <ResilientImage
-                          src={ev.bannerUrl}
-                          alt={ev.title}
-                          fallbackLabel={ev.locationName}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+          {/* Hero Cover Photo */}
+          <div className="relative aspect-16/9 w-full rounded-[20px] overflow-hidden bg-[#EAF3DD] border border-[#DCE7CE]">
+            <ResilientImage
+              src={activeHeroUrl}
+              alt={activeEvent.title}
+              fallbackLabel={activeEvent.locationName}
+              className="w-full h-full object-cover"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent"
+            />
+            {activeRewardLabel && (
+              <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#F6D155] text-[#111512] text-xs font-bold tabular-nums shadow-xs">
+                <Banknote className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Earn {activeRewardLabel}</span>
+              </span>
+            )}
+            <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between gap-2 text-xs text-white">
+              <span className="font-semibold truncate">
+                {activeEventLocation.suburb !== activeEventLocation.city
+                  ? `${activeEventLocation.suburb} · ${activeEventLocation.city}`
+                  : activeEventLocation.city}
+              </span>
+              <span className="text-white/85 shrink-0">{activeEventLocation.country}</span>
+            </div>
+          </div>
 
-              {filteredEvents.length > 1 && (
+          {activePhotos.length > 1 && (
+            <div className="flex items-center justify-center gap-1.5 -mt-2">
+              {activePhotos.map((_, dotIdx) => (
                 <button
+                  key={dotIdx}
                   type="button"
-                  onClick={handleCycleNextEvent}
-                  title="Next cleanup drive"
-                  aria-label="Next cleanup drive"
-                  className="mt-3 mr-3 w-9 h-9 rounded-full flex items-center justify-center text-[#3D634A] hover:bg-[#E5ECE6] transition-colors cursor-pointer"
-                >
-                  <ChevronDown className="w-5 h-5" aria-hidden="true" />
-                </button>
-              )}
-            </aside>
+                  aria-label={`View photo ${dotIdx + 1}`}
+                  onClick={() =>
+                    setCardPhotoIndex((prev) => ({ ...prev, [activeEvent.id]: dotIdx }))
+                  }
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    dotIdx === activePhotoIdx
+                      ? 'w-4 bg-[#28643E]'
+                      : 'w-1.5 bg-[#C8D7B2] hover:bg-[#4E8C56]'
+                  }`}
+                />
+              ))}
+            </div>
           )}
 
-          {/* Right Sage Detail Canvas */}
-          <div className="flex-1 min-w-0 p-4 sm:p-6 space-y-5 overflow-y-auto">
-            {/* Hero Visual Banner */}
-            <div className="relative aspect-16/10 w-full rounded-2xl overflow-hidden bg-[#355840] border border-white/15 shadow-sm">
-              <ResilientImage
-                src={activeEvent.bannerUrl}
-                alt={activeEvent.title}
-                fallbackLabel={activeEvent.locationName}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#24412E]/70 via-transparent to-transparent" />
-              <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold text-[#F2F0C9] truncate">
-                  {activeEventLocation.suburb}, {activeEventLocation.city}
-                </span>
-                <span className="text-[11px] font-medium text-white/90 shrink-0">
-                  {activeEventLocation.province}
-                </span>
-              </div>
+          {/* Title & Description */}
+          <div className="space-y-2">
+            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#111512] leading-tight [text-wrap:balance]">
+              {activeEvent.title}
+            </h2>
+            <p className="text-sm text-[#4A5748] leading-relaxed">{activeEvent.description}</p>
+          </div>
+
+          {/* 4-Column Metric Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
+            <div className="rounded-2xl bg-[#F4F8EE] border border-[#DCE7CE] p-3 text-center space-y-0.5">
+              <Banknote className="w-4 h-4 mx-auto text-[#28643E]" aria-hidden="true" />
+              <p className="text-xs font-bold text-[#111512] tabular-nums truncate">
+                {activeRewardLabel || 'Volunteer'}
+              </p>
+              <p className="text-[11px] text-[#5E6B5C]">
+                {activeEvent.participantReward && activeEvent.participantReward > 0
+                  ? 'Per participant'
+                  : 'Unpaid drive'}
+              </p>
             </div>
-
-            {/* Numbered Circle + Cream Display Headline */}
-            <div className="space-y-2.5">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-full bg-white/20 text-[#F2F0C9] font-display text-sm font-bold flex items-center justify-center shrink-0">
-                  {displayNumber}
-                </span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase ${
-                    activeIsJoined
-                      ? 'bg-[#EAE8BA] text-[#24412E]'
-                      : activeIsFull
-                      ? 'bg-white/15 text-white/80'
-                      : 'bg-white/20 text-white'
-                  }`}
-                >
-                  {activeIsJoined ? 'Joined' : activeIsFull ? 'Crew Full' : 'Open Spots'}
-                </span>
-              </div>
-
-              <h2 className="font-display text-2xl font-bold tracking-tight text-[#F2F0C9] leading-tight [text-wrap:balance]">
-                {activeEvent.title}
-              </h2>
-
-              <p className="text-sm text-white/90 leading-relaxed">{activeEvent.description}</p>
+            <div className="rounded-2xl bg-[#F4F8EE] border border-[#DCE7CE] p-3 text-center space-y-0.5">
+              <Calendar className="w-4 h-4 mx-auto text-[#28643E]" aria-hidden="true" />
+              <p className="text-xs font-semibold text-[#111512] truncate">
+                {formatEventDate(activeEvent.date, activeEvent.startTime)}
+              </p>
+              <p className="text-[11px] text-[#5E6B5C]">{activeEvent.durationHours} hrs</p>
             </div>
-
-            {/* 3-Icon Quick Metadata Row (Inspired by Screen 2 icon strip) */}
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-white/10 border border-white/15 p-2.5 text-center space-y-1">
-                <Calendar className="w-4 h-4 mx-auto text-[#EAE8BA]" aria-hidden="true" />
-                <p className="text-[11px] font-semibold text-white leading-tight truncate">
-                  {formatEventDate(activeEvent.date, activeEvent.startTime)}
-                </p>
-                <p className="text-[10px] text-white/75">{activeEvent.durationHours} hrs</p>
-              </div>
-              <div className="rounded-xl bg-white/10 border border-white/15 p-2.5 text-center space-y-1">
-                <Users className="w-4 h-4 mx-auto text-[#EAE8BA]" aria-hidden="true" />
-                <p className="text-[11px] font-semibold text-white tabular-nums leading-tight">
-                  {activeVolunteerCount} / {activeEvent.maxVolunteers}
-                </p>
-                <p className="text-[10px] text-white/75">Volunteers</p>
-              </div>
-              <div className="rounded-xl bg-white/10 border border-white/15 p-2.5 text-center space-y-1">
-                <Package className="w-4 h-4 mx-auto text-[#EAE8BA]" aria-hidden="true" />
-                <p className="text-[11px] font-semibold text-white tabular-nums leading-tight">
-                  {activeEvent.suppliesProvided.length} items
-                </p>
-                <p className="text-[10px] text-white/75">Gear ready</p>
-              </div>
+            <div className="rounded-2xl bg-[#F4F8EE] border border-[#DCE7CE] p-3 text-center space-y-0.5">
+              <Users className="w-4 h-4 mx-auto text-[#28643E]" aria-hidden="true" />
+              <p className="text-xs font-semibold text-[#111512] tabular-nums">
+                {activeVolunteerCount} / {activeEvent.maxVolunteers}
+              </p>
+              <p className="text-[11px] text-[#5E6B5C]">Volunteers</p>
             </div>
+            <div className="rounded-2xl bg-[#F4F8EE] border border-[#DCE7CE] p-3 text-center space-y-0.5">
+              <Package className="w-4 h-4 mx-auto text-[#28643E]" aria-hidden="true" />
+              <p className="text-xs font-semibold text-[#111512] tabular-nums">
+                {activeEvent.suppliesProvided.length} items
+              </p>
+              <p className="text-[11px] text-[#5E6B5C]">Supplies</p>
+            </div>
+          </div>
 
-            {/* Logistics & Supplies */}
-            <div className="rounded-2xl bg-[#385C45] border border-white/15 p-3.5 space-y-2 text-xs text-white/90">
-              <p>
-                <span className="font-semibold text-[#F2F0C9]">Meeting point:</span>{' '}
+          {/* Clean Hairline Details List */}
+          <dl className="border-y border-[#E6EEDF] divide-y divide-[#EEF4E5] text-xs">
+            <div className="py-2.5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+              <dt className="font-semibold text-[#5E6B5C] shrink-0">Participant payout</dt>
+              <dd className="text-[#111512] sm:text-right">
+                {activeRewardLabel
+                  ? `${activeRewardLabel} per registered participant upon check-in & completion`
+                  : 'Volunteer community drive (supplies & refreshments provided)'}
+              </dd>
+            </div>
+            <div className="py-2.5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+              <dt className="font-semibold text-[#5E6B5C] shrink-0">Meeting point</dt>
+              <dd className="text-[#111512] font-medium sm:text-right">
                 {activeEvent.meetingPoint}
-              </p>
-              <p>
-                <span className="font-semibold text-[#F2F0C9]">Organizer:</span>{' '}
-                {activeEvent.organizer}
-              </p>
-              <p>
-                <span className="font-semibold text-[#F2F0C9]">Supplies:</span>{' '}
-                {activeEvent.suppliesProvided.join(' · ')}
-              </p>
+              </dd>
             </div>
+            <div className="py-2.5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+              <dt className="font-semibold text-[#5E6B5C] shrink-0">Organizer</dt>
+              <dd className="text-[#111512] font-medium sm:text-right">{activeEvent.organizer}</dd>
+            </div>
+            <div className="py-2.5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+              <dt className="font-semibold text-[#5E6B5C] shrink-0">Supplies provided</dt>
+              <dd className="text-[#111512] sm:text-right">
+                {activeEvent.suppliesProvided.join(' · ')}
+              </dd>
+            </div>
+          </dl>
 
-            {/* Inline Volunteer Name Prompt */}
-            {namePromptEventId === activeEvent.id && (
-              <form
-                onSubmit={(e) => handleConfirmJoinName(e, activeEvent.id)}
-                className="p-3 bg-white/15 border border-white/25 rounded-xl flex flex-wrap items-center gap-2"
-              >
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={draftName}
-                  onChange={(e) => setDraftName(e.target.value)}
-                  placeholder="Enter your name for the roster"
-                  className="flex-1 min-w-[140px] px-3 py-2 text-xs bg-white text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={busyEventId === activeEvent.id}
-                  className="px-3 py-2 text-xs font-semibold text-[#24412E] bg-[#EAE8BA] hover:bg-[#F3F2D0] rounded-lg cursor-pointer"
-                >
-                  Confirm RSVP
-                </button>
+          {actionError && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-xs font-medium text-red-800">
+              {actionError}
+            </div>
+          )}
+
+          {/* Primary Actions */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={busyEventId === activeEvent.id || (!activeIsJoined && activeIsFull)}
+              onClick={() => handleToggleJoin(activeEvent)}
+              className={`flex-1 min-w-[160px] h-11 flex items-center justify-center gap-2 px-5 text-xs font-semibold rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+                activeIsJoined
+                  ? 'bg-[#EAF3DD] text-[#28643E] hover:bg-[#DCE7CE] border border-[#C8D7B2]'
+                  : 'bg-[#111512] text-white hover:bg-[#232A25]'
+              }`}
+            >
+              <UserCheck className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {activeIsJoined
+                  ? 'Registered · Leave'
+                  : activeIsFull
+                  ? 'Crew Full'
+                  : currentUser
+                  ? 'Register to Participate'
+                  : 'Sign In to Register'}
+              </span>
+            </button>
+
+            {activeEvent.isOwner &&
+              (confirmDeleteEventId !== activeEvent.id ? (
                 <button
                   type="button"
-                  onClick={() => setNamePromptEventId(null)}
-                  className="px-2 py-2 text-xs text-white/80 hover:text-white cursor-pointer"
+                  onClick={() => setConfirmDeleteEventId(activeEvent.id)}
+                  className="h-11 px-4 rounded-full bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-semibold text-red-700 flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  Cancel
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Delete</span>
                 </button>
-              </form>
-            )}
+              ) : (
+                <div className="flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-full px-3 py-1.5">
+                  <span className="text-[11px] font-semibold text-red-800">Delete?</span>
+                  <button
+                    type="button"
+                    disabled={deletingEventId === activeEvent.id}
+                    onClick={() => handleConfirmDeleteEvent(activeEvent.id)}
+                    className="px-2.5 py-1 text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white rounded-full cursor-pointer"
+                  >
+                    {deletingEventId === activeEvent.id ? '...' : 'Confirm'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteEventId(null)}
+                    className="px-2 py-1 text-[11px] text-[#5E6B5C] hover:text-[#111512] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ))}
+          </div>
 
-            {/* Primary Actions */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled={busyEventId === activeEvent.id || (!activeIsJoined && activeIsFull)}
-                onClick={() => handleToggleJoin(activeEvent)}
-                className={`flex-1 min-w-[140px] flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-50 ${
-                  activeIsJoined
-                    ? 'bg-white/20 text-white hover:bg-white/25 border border-white/25'
-                    : 'bg-[#EAE8BA] text-[#24412E] hover:bg-[#F3F2D0]'
-                }`}
-              >
-                <UserCheck className="w-4 h-4" aria-hidden="true" />
-                <span>
-                  {activeIsJoined
-                    ? 'Joined · Leave'
-                    : activeIsFull
-                    ? 'Crew Full'
-                    : 'Join Cleanup'}
-                </span>
-              </button>
+          {/* Private Volunteer Roster */}
+          <div className="pt-4 border-t border-[#E6EEDF] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#111512] flex items-center gap-1.5">
+                {canViewRoster ? (
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                )}
+                <span>Volunteer Roster (Reporter Only)</span>
+              </p>
 
-              <button
-                type="button"
-                onClick={() => onViewOnMap(activeEvent)}
-                className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors cursor-pointer"
-              >
-                <MapPin className="w-4 h-4 text-[#EAE8BA]" aria-hidden="true" />
-                <span>Map</span>
-              </button>
-            </div>
-
-            {/* Private Volunteer Roster (Reporter-only) */}
-            <div className="pt-3 border-t border-white/15 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-[#F2F0C9] flex items-center gap-1.5">
-                  {activeReporterToken && activeUnlockedRoster ? (
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#EAE8BA]" aria-hidden="true" />
-                  ) : (
-                    <Lock className="w-3.5 h-3.5 text-[#EAE8BA]" aria-hidden="true" />
-                  )}
-                  <span>Volunteer Roster (Reporter Only)</span>
-                </p>
-
-                {activeReporterToken && activeUnlockedRoster ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onRefreshVolunteers?.(activeEvent)}
-                      title="Refresh private roster"
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/85 hover:text-white bg-white/10 hover:bg-white/20 rounded-md cursor-pointer"
-                    >
-                      <RefreshCw className="w-3 h-3" aria-hidden="true" />
-                      <span>Refresh</span>
-                    </button>
+              {canViewRoster ? (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onRefreshVolunteers?.(activeEvent)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#DCE7CE] rounded-full cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3 text-[#28643E]" aria-hidden="true" />
+                    <span>Refresh</span>
+                  </button>
+                  {!activeEvent.isOwner && (
                     <button
                       type="button"
                       onClick={() => onLockVolunteers?.(activeEvent)}
-                      className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-white/85 hover:text-white bg-white/10 hover:bg-white/20 rounded-md cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#DCE7CE] rounded-full cursor-pointer"
                     >
-                      <Lock className="w-3 h-3" aria-hidden="true" />
+                      <Lock className="w-3 h-3 text-[#28643E]" aria-hidden="true" />
                       <span>Lock</span>
                     </button>
-                  </div>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError(null);
+                    setUnlockFormOpenFor((prev) =>
+                      prev === activeEvent.id ? null : activeEvent.id
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] rounded-full cursor-pointer transition-colors"
+                >
+                  <Unlock className="w-3 h-3 text-[#28643E]" aria-hidden="true" />
+                  <span>{activeEvent.reporterClaimed ? 'Unlock' : 'Reporter Access'}</span>
+                </button>
+              )}
+            </div>
+
+            {canViewRoster && activeUnlockedRoster ? (
+              <div className="rounded-2xl bg-[#F4F8EE] border border-[#DCE7CE] p-3.5 space-y-2">
+                <p className="text-[11px] text-[#28643E] font-medium">
+                  Row-Level Security verified for {activeEvent.reporterName || activeEvent.organizer}
+                </p>
+                {activeUnlockedRoster.length === 0 ? (
+                  <p className="text-xs text-[#5E6B5C]">No volunteers signed up yet.</p>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthError(null);
-                      setUnlockFormOpenFor((prev) =>
-                        prev === activeEvent.id ? null : activeEvent.id
-                      );
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#24412E] bg-[#EAE8BA] hover:bg-[#F3F2D0] rounded-lg cursor-pointer"
-                  >
-                    <Unlock className="w-3 h-3" aria-hidden="true" />
-                    <span>
-                      {activeEvent.reporterClaimed ? 'Reporter Unlock' : 'Reporter Access'}
-                    </span>
-                  </button>
+                  <ul className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                    {activeUnlockedRoster.map((v, idx) => (
+                      <li
+                        key={v.id}
+                        className="flex items-center justify-between gap-2 text-xs text-[#111512] py-1 border-b border-[#DCE7CE] last:border-0"
+                      >
+                        <span className="font-medium truncate">
+                          {idx + 1}. {v.name}
+                        </span>
+                        <span className="text-[11px] text-[#5E6B5C] shrink-0">
+                          {formatRelativeTime(v.joinedAt)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
+            ) : (
+              <div className="rounded-2xl bg-[#F4F8EE] border border-[#DCE7CE] p-3.5 space-y-2.5">
+                <p className="text-xs text-[#4A5748] leading-relaxed">
+                  Volunteer names are private to{' '}
+                  <span className="font-semibold text-[#111512]">
+                    {activeEvent.reporterName || activeEvent.organizer}
+                  </span>
+                  . {activeVolunteerCount} / {activeEvent.maxVolunteers} spots filled
+                  {activeIsJoined ? ' — you are signed up.' : '.'}
+                </p>
 
-              {activeReporterToken && activeUnlockedRoster ? (
-                <div className="rounded-xl bg-[#385C45] border border-white/15 p-3 space-y-2">
-                  <p className="text-[11px] text-[#EAE8BA] font-medium">
-                    Verified view for reporter {activeEvent.reporterName || activeEvent.organizer}
-                  </p>
-                  {activeUnlockedRoster.length === 0 ? (
-                    <p className="text-xs text-white/80">
-                      No volunteers signed up yet.
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                      {activeUnlockedRoster.map((v, idx) => (
-                        <li
-                          key={v.id}
-                          className="flex items-center justify-between gap-2 text-xs text-white/95 py-1 border-b border-white/10 last:border-0"
-                        >
-                          <span className="font-medium truncate">
-                            {idx + 1}. {v.name}
-                          </span>
-                          <span className="text-[11px] text-white/65 shrink-0">
-                            {formatRelativeTime(v.joinedAt)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-xl bg-[#385C45]/90 border border-white/15 p-3 space-y-2.5">
-                  <p className="text-xs text-white/85 leading-relaxed">
-                    Volunteer names are kept private and are only visible to the reporter (
-                    <span className="font-semibold text-[#F2F0C9]">
-                      {activeEvent.reporterName || activeEvent.organizer}
-                    </span>
-                    ). {activeVolunteerCount} / {activeEvent.maxVolunteers} spots filled
-                    {activeIsJoined ? ' — you are signed up.' : '.'}
-                  </p>
-
-                  {unlockFormOpenFor === activeEvent.id && (
-                    <form
-                      onSubmit={(e) => handleAuthenticateReporter(e, activeEvent)}
-                      className="pt-2 border-t border-white/15 space-y-2"
-                    >
-                      {!activeEvent.reporterClaimed && (
-                        <div>
-                          <label
-                            htmlFor="claim-reporter-name"
-                            className="block text-[11px] font-medium text-[#F2F0C9] mb-1"
-                          >
-                            Confirm Reporter Name ({activeEvent.reporterName || activeEvent.organizer})
-                          </label>
-                          <input
-                            id="claim-reporter-name"
-                            type="text"
-                            required
-                            value={authReporterName}
-                            onChange={(e) => setAuthReporterName(e.target.value)}
-                            placeholder={activeEvent.reporterName || activeEvent.organizer}
-                            className="w-full px-3 py-1.5 text-xs bg-white text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none"
-                          />
-                        </div>
-                      )}
-
+                {unlockFormOpenFor === activeEvent.id && (
+                  <form
+                    onSubmit={(e) => handleAuthenticateReporter(e, activeEvent)}
+                    className="pt-2.5 border-t border-[#DCE7CE] space-y-2"
+                  >
+                    {!activeEvent.reporterClaimed && (
                       <div>
                         <label
-                          htmlFor="reporter-passcode-input"
-                          className="block text-[11px] font-medium text-[#F2F0C9] mb-1"
+                          htmlFor="claim-reporter-name"
+                          className="block text-[11px] font-semibold text-[#111512] mb-1"
                         >
-                          {activeEvent.reporterClaimed
-                            ? 'Enter Reporter Passcode'
-                            : 'Create Private Passcode (4+ chars)'}
+                          Confirm Reporter Name ({activeEvent.reporterName || activeEvent.organizer})
                         </label>
-                        <div className="flex gap-2">
-                          <input
-                            id="reporter-passcode-input"
-                            type="password"
-                            required
-                            value={authPasscode}
-                            onChange={(e) => setAuthPasscode(e.target.value)}
-                            placeholder="Reporter passcode"
-                            className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-white text-slate-900 placeholder:text-slate-400 rounded-lg focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            disabled={authLoading}
-                            className="px-3 py-1.5 text-xs font-bold text-[#24412E] bg-[#EAE8BA] hover:bg-[#F3F2D0] rounded-lg cursor-pointer shrink-0 disabled:opacity-60"
-                          >
-                            {authLoading
-                              ? '...'
-                              : activeEvent.reporterClaimed
-                              ? 'Unlock'
-                              : 'Claim & View'}
-                          </button>
-                        </div>
+                        <input
+                          id="claim-reporter-name"
+                          type="text"
+                          required
+                          value={authReporterName}
+                          onChange={(e) => setAuthReporterName(e.target.value)}
+                          placeholder={activeEvent.reporterName || activeEvent.organizer}
+                          className="w-full px-3.5 py-2 text-xs bg-white border border-[#C8D7B2] text-[#111512] placeholder:text-[#8E9B87] rounded-full focus:outline-none focus:border-[#28643E]"
+                        />
                       </div>
+                    )}
 
-                      {authError && (
-                        <p className="text-[11px] text-[#FFE2DF] font-medium">{authError}</p>
-                      )}
-                    </form>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Coordination Notes Thread */}
-            <div className="pt-3 border-t border-white/15 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold text-[#F2F0C9] flex items-center gap-1.5">
-                  <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Coordination Notes ({activeEvent.comments.length})</span>
-                </p>
-              </div>
-
-              {activeEvent.comments.length === 0 ? (
-                <p className="text-xs text-white/75">
-                  No notes yet. Share gear updates, lift clubs, or site access info.
-                </p>
-              ) : (
-                <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-                  {activeEvent.comments.map((c) => (
-                    <div
-                      key={c.id}
-                      className="p-2.5 bg-white/10 border border-white/15 rounded-xl text-xs"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-white/70 mb-1">
-                        <span className="font-semibold text-[#F2F0C9]">{c.author}</span>
-                        <span>{formatRelativeTime(c.createdAt)}</span>
+                    <div>
+                      <label
+                        htmlFor="reporter-passcode-input"
+                        className="block text-[11px] font-semibold text-[#111512] mb-1"
+                      >
+                        {activeEvent.reporterClaimed
+                          ? 'Enter Reporter Passcode'
+                          : 'Create Private Passcode (4+ chars)'}
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id="reporter-passcode-input"
+                          type="password"
+                          required
+                          value={authPasscode}
+                          onChange={(e) => setAuthPasscode(e.target.value)}
+                          placeholder="Reporter passcode"
+                          className="flex-1 min-w-0 px-3.5 py-2 text-xs bg-white border border-[#C8D7B2] text-[#111512] placeholder:text-[#8E9B87] rounded-full focus:outline-none focus:border-[#28643E]"
+                        />
+                        <button
+                          type="submit"
+                          disabled={authLoading}
+                          className="px-4 py-2 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] rounded-full cursor-pointer shrink-0 disabled:opacity-60"
+                        >
+                          {authLoading
+                            ? '...'
+                            : activeEvent.reporterClaimed
+                            ? 'Unlock'
+                            : 'Claim'}
+                        </button>
                       </div>
-                      <p className="text-white/95 leading-relaxed">{c.text}</p>
                     </div>
-                  ))}
-                </div>
-              )}
 
-              <form
-                onSubmit={(e) => handleSubmitComment(e, activeEvent.id)}
-                className="flex gap-2 pt-1"
+                    {authError && (
+                      <p className="text-[11px] text-red-700 font-medium">{authError}</p>
+                    )}
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Coordination Notes */}
+          <div className="pt-4 border-t border-[#E6EEDF] space-y-2.5">
+            <p className="text-xs font-semibold text-[#111512] flex items-center gap-1.5">
+              <MessageSquare className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+              <span>Coordination Notes ({activeEvent.comments.length})</span>
+            </p>
+
+            {activeEvent.comments.length === 0 ? (
+              <p className="text-xs text-[#5E6B5C]">
+                No notes yet. Share gear updates, lift clubs, or site access info.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                {activeEvent.comments.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-3 bg-[#F4F8EE] border border-[#DCE7CE] rounded-2xl text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[#5E6B5C] mb-0.5">
+                      <span className="font-semibold text-[#111512]">{c.author}</span>
+                      <span>{formatRelativeTime(c.createdAt)}</span>
+                    </div>
+                    <p className="text-[#232D24] leading-relaxed">{c.text}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => handleSubmitComment(e, activeEvent.id)}
+              className="flex gap-2 pt-1"
+            >
+              <input
+                type="text"
+                value={commentText[activeEvent.id] || ''}
+                onChange={(e) =>
+                  setCommentText((prev) => ({
+                    ...prev,
+                    [activeEvent.id]: e.target.value,
+                  }))
+                }
+                placeholder={
+                  currentUser ? 'Post a coordination note...' : 'Sign in to post a note...'
+                }
+                className="flex-1 min-w-0 px-4 py-2 text-xs bg-[#FBFDF8] border border-[#C8D7B2] text-[#111512] placeholder:text-[#8E9B87] rounded-full focus:outline-none focus:bg-white focus:border-[#28643E]"
+              />
+              <button
+                type="submit"
+                disabled={busyEventId === activeEvent.id}
+                className="px-4 py-2 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] rounded-full cursor-pointer shrink-0"
               >
-                <input
-                  type="text"
-                  value={commentText[activeEvent.id] || ''}
-                  onChange={(e) =>
-                    setCommentText((prev) => ({
-                      ...prev,
-                      [activeEvent.id]: e.target.value,
-                    }))
-                  }
-                  placeholder="Post a coordination note..."
-                  className="flex-1 min-w-0 px-3 py-2 text-xs bg-white text-slate-900 placeholder:text-slate-400 rounded-xl focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={busyEventId === activeEvent.id}
-                  className="px-3.5 py-2 text-xs font-bold text-[#24412E] bg-[#EAE8BA] hover:bg-[#F3F2D0] rounded-xl cursor-pointer shrink-0"
-                >
-                  Post
-                </button>
-              </form>
-            </div>
+                Post
+              </button>
+            </form>
           </div>
         </div>
       </div>
@@ -861,400 +880,309 @@ export function CommunityBoard({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#FAFBF9] flex flex-col">
-      {/* Mobile Screen 2: Full Sage-Forest Detail View when user taps an event */}
-      {mobileShowingDetail && activeEvent ? (
-        <div className="lg:hidden flex-1 flex flex-col bg-[#436C51]">
-          {renderDetailSpotlight(true)}
+    <div className="flex-1 w-full overflow-y-auto overflow-x-hidden bg-[#B5D294] flex flex-col relative">
+      {showingDetail && activeEvent && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeEvent.title}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowingDetail(false);
+            }
+          }}
+          className="fixed inset-0 z-50 bg-[#111512]/45 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-6"
+        >
+          {renderDetailSpotlight()}
         </div>
-      ) : (
-        <>
-          {/* Sage-Forest Canopy Hero Section (Blends directly from TopNav) */}
-          <section className="bg-[#3D634A] text-white pt-5 pb-12 sm:pt-7 sm:pb-14">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              <div className="lg:col-span-8 space-y-3.5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-white/75">
-                  South Africa Community Board
-                </p>
-                <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-[#F2F0C9] leading-[1.1] max-w-2xl [text-wrap:balance]">
-                  Coordinate local cleanups where South African neighbors need help most
-                </h1>
-                <p className="text-sm sm:text-base text-white/90 max-w-xl leading-relaxed">
-                  Join photo-verified drives across provinces, cities, and suburbs — or jump onto
-                  the live map for directions and hotspots.
-                </p>
+      )}
 
-                <div className="pt-1 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={onOpenCreateEvent}
-                      className="px-5 py-2.5 text-sm font-bold text-[#24412E] bg-[#EAE8BA] hover:bg-[#F3F2D0] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Post Cleanup Event
-                    </button>
-                    {onExploreMap && (
-                      <button
-                        type="button"
-                        onClick={onExploreMap}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold text-white bg-white/15 hover:bg-white/25 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Compass className="w-4 h-4 text-[#EAE8BA]" aria-hidden="true" />
-                        <span>Explore Map</span>
-                      </button>
-                    )}
-                  </div>
+      <div className="flex-1 flex flex-col relative">
+        {/* Botanical Sage Section with Header Card & Photo Cards */}
+        <section className="flex-1 relative pb-24 md:pb-12">
+          <BotanicalWaveBackdrop className="fixed inset-0 w-full h-full pointer-events-none" />
 
-                  <div className="flex items-center gap-2 text-xs text-white/90">
-                    <label
-                      htmlFor="volunteer-identity"
-                      className="font-medium text-white/80 shrink-0"
-                    >
-                      Participating as:
-                    </label>
-                    <input
-                      id="volunteer-identity"
-                      type="text"
-                      value={volunteerName}
-                      onChange={(e) => persistName(e.target.value)}
-                      placeholder="Enter your name"
-                      className="flex-1 sm:flex-none sm:w-44 px-3 py-1.5 text-xs bg-white/15 border border-white/25 rounded-lg text-white placeholder:text-white/60 focus:outline-none focus:bg-white focus:text-slate-900 focus:placeholder:text-slate-400"
-                    />
-                  </div>
+          <div className="relative z-10 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-2.5 sm:pt-5 space-y-3 sm:space-y-4">
+            {/* Compact Header & Filters Card */}
+            <section className="relative z-20 bg-white rounded-[18px] sm:rounded-[24px] px-3 py-2.5 sm:p-5 shadow-sm space-y-2 sm:space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h1 className="font-display text-base sm:text-2xl font-bold tracking-tight text-[#111512] truncate">
+                    Cleanup <span className="text-[#4E8C56]">Jobs</span>
+                  </h1>
+                  <p className="hidden sm:block text-xs text-[#5E6B5C] truncate mt-0.5">
+                    Join active community cleanup jobs or host a sweep for {openSpotCount} open spots.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={onOpenCreateEvent}
+                    className="h-7 sm:h-9 px-3 sm:px-4 rounded-full bg-[#111512] hover:bg-[#232A25] text-white text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Host Cleanup Job</span>
+                    <span className="sm:hidden">Host Job</span>
+                  </button>
                 </div>
               </div>
 
-              <div className="hidden lg:block lg:col-span-4">
-                <div className="aspect-16/10 rounded-2xl overflow-hidden border border-white/20 shadow-md bg-[#355840]">
-                  <ResilientImage
-                    src="/src/assets/images/event_community_cleanup_1795254462822.jpg"
-                    alt="South African volunteers collecting litter together"
-                    className="w-full h-full object-cover"
-                    fallbackLabel="Community Cleanup Crew"
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-2.5 pt-2 sm:pt-2.5 border-t border-[#E6EEDF]">
+                {/* Search & Location Filter (inline single row on mobile) */}
+                <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
+                  <label className="flex items-center gap-1.5 flex-1 min-w-0 sm:flex-none sm:w-80 h-8 sm:h-9 px-2.5 sm:px-3 bg-[#FBFDF8] border border-[#C8D7B2] rounded-full focus-within:bg-white focus-within:border-[#28643E] transition-colors">
+                    <Search
+                      className="w-3.5 h-3.5 text-[#5E6B5C] shrink-0"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search jobs, city..."
+                      aria-label="Search cleanup jobs"
+                      className="flex-1 min-w-0 py-0 bg-transparent text-xs text-[#111512] placeholder:text-[#8E9B87] focus:outline-none"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear search"
+                        className="p-0.5 text-[#5E6B5C] hover:text-[#111512] cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </label>
+
+                  <LocationFilter
+                    selectedCountry={countryFilter}
+                    selectedCity={cityFilter}
+                    selectedSuburb={suburbFilter}
+                    countryOptions={countryOptions}
+                    cityOptions={cityOptions}
+                    suburbOptions={suburbOptions}
+                    onChangeCountry={onChangeCountry}
+                    onChangeCity={onChangeCity}
+                    onChangeSuburb={onChangeSuburb}
+                    onClearAll={onClearRegionFilter}
+                    align="right"
+                  />
+                </div>
+
+                {/* Status Dropdown Toggle */}
+                <div className="relative inline-flex items-center self-start lg:self-auto shrink-0">
+                  <select
+                    value={filterMode}
+                    onChange={(e) =>
+                      setFilterMode(e.target.value as 'all' | 'open_spots' | 'joined' | 'owned')
+                    }
+                    aria-label="Filter cleanup jobs by status"
+                    className="appearance-none h-8 sm:h-9 pl-3 pr-8 text-[11px] sm:text-xs font-semibold bg-[#FBFDF8] hover:bg-white border border-[#C8D7B2] rounded-full text-[#111512] focus:outline-none focus:border-[#28643E] cursor-pointer transition-colors"
+                  >
+                    {jobTabs.map((tab) => (
+                      <option key={tab.id} value={tab.id}>
+                        {tab.label} ({tab.count})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="w-3.5 h-3.5 text-[#5E6B5C] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                    aria-hidden="true"
                   />
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
 
-          {/* Overlapping Curved Ivory Sheet + Desktop Split Workspace */}
-          <section className="-mt-7 rounded-t-[28px] sm:rounded-t-[32px] bg-[#FAFBF9] flex-1">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-10 space-y-6">
-              {/* Counted Tabs Right Along the Curved Seam */}
-              <div className="grid grid-cols-3 sm:inline-flex items-end gap-2 sm:gap-6 -mt-5 sm:-mt-6 pb-2 border-b border-[#E3EAE4]">
-                {(
-                  [
-                    { id: 'all', label: 'All Events', count: tabCounts.all },
-                    { id: 'open_spots', label: 'Open Spots', count: tabCounts.open_spots },
-                    { id: 'joined', label: 'My RSVPs', count: tabCounts.joined },
-                  ] as const
-                ).map((tab) => {
-                  const isActive = filterMode === tab.id;
-                  return (
+            {actionError && !showingDetail && (
+              <div className="p-3 bg-white border border-red-300 rounded-2xl text-xs font-medium text-red-800">
+                {actionError}
+              </div>
+            )}
+
+            {/* Full-Width Photo Card Grid (Zero Side Panel on PC) */}
+            {filteredEvents.length === 0 ? (
+              <div className="bg-white rounded-[28px] p-8 text-center space-y-3 shadow-sm">
+                <p className="text-sm font-bold text-[#111512]">
+                  No cleanup jobs match your filter
+                </p>
+                <p className="text-xs text-[#5E6B5C] max-w-sm mx-auto">
+                  Clear your search, country, or status filter, or host a new community cleanup job here.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  {hasActiveFilter && (
                     <button
-                      key={tab.id}
                       type="button"
-                      onClick={() => setFilterMode(tab.id)}
-                      className="flex flex-col items-center gap-1.5 px-2 pb-2 cursor-pointer group"
+                      onClick={() => {
+                        onClearRegionFilter();
+                        setFilterMode('all');
+                        setSearchQuery('');
+                      }}
+                      className="px-4 py-2 text-xs font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] rounded-full cursor-pointer"
                     >
-                      <span
-                        className={`min-w-[28px] h-7 px-2 rounded-full text-xs font-bold tabular-nums flex items-center justify-center transition-colors shadow-xs ${
-                          isActive
-                            ? 'bg-[#1D2B22] text-[#F2F0C9]'
-                            : 'bg-[#C9D6CB] text-[#274030] group-hover:bg-[#B4C6B7]'
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                      <span
-                        className={`text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors ${
-                          isActive
-                            ? 'text-slate-900'
-                            : 'text-slate-400 group-hover:text-slate-700'
-                        }`}
-                      >
-                        {tab.label}
-                      </span>
+                      Reset Filters
                     </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onOpenCreateEvent}
+                    className="px-5 py-2 text-xs font-semibold text-white bg-[#111512] rounded-full cursor-pointer"
+                  >
+                    Host Cleanup Job
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3.5 lg:gap-4">
+                {filteredEvents.map((ev) => {
+                  const loc = inferGlobalLocation(ev);
+                  const volCount = getVolunteerCount(ev);
+                  const isJoined = Boolean(ev.hasJoined);
+                  const isFull = volCount >= ev.maxVolunteers;
+                  const isSelected = ev.id === selectedEventId;
+                  const distKm = userLocation
+                    ? haversineKm(userLocation.lat, userLocation.lng, ev.lat, ev.lng)
+                    : null;
+                  const rewardLabel = formatRewardAmount(ev.participantReward, ev.rewardCurrency);
+                  const linkedSpot = ev.spotId ? spots.find((s) => s.id === ev.spotId) : undefined;
+                  const cardPhotos = [
+                    ev.bannerUrl,
+                    ...(linkedSpot?.photoUrl && linkedSpot.photoUrl !== ev.bannerUrl
+                      ? [linkedSpot.photoUrl]
+                      : []),
+                    ...(linkedSpot?.afterPhotoUrl ? [linkedSpot.afterPhotoUrl] : []),
+                  ].filter(Boolean);
+                  const activePhotoIdx = Math.min(
+                    cardPhotoIndex[ev.id] || 0,
+                    Math.max(cardPhotos.length - 1, 0)
+                  );
+                  const activePhotoUrl = cardPhotos[activePhotoIdx] || ev.bannerUrl;
+                  const statusBadgeLabel = isJoined
+                    ? 'Registered'
+                    : ev.isOwner
+                    ? 'Your Post'
+                    : isFull
+                    ? 'Crew Full'
+                    : 'Open Slots';
+
+                  return (
+                    <div
+                      key={ev.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectEvent(ev.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectEvent(ev.id);
+                        }
+                      }}
+                      className={`group relative aspect-[4/4.5] w-full rounded-[18px] sm:rounded-[22px] overflow-hidden bg-[#0E150F] text-left cursor-pointer transition-all shadow-[0_10px_26px_-10px_rgba(17,21,18,0.28)] hover:shadow-[0_16px_36px_-10px_rgba(17,21,18,0.38)] flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111512] ${
+                        showingDetail && isSelected
+                          ? 'ring-2 ring-[#111512] ring-offset-2 ring-offset-[#B5D294]'
+                          : ''
+                      }`}
+                    >
+                      {/* Full-Bleed Background Photo */}
+                      <ResilientImage
+                        src={activePhotoUrl}
+                        alt={ev.title}
+                        fallbackLabel={ev.locationName}
+                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      />
+
+                      {/* Smooth Deep Olive/Charcoal Bottom Vignette */}
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0 bg-gradient-to-t from-[#0D140E] via-[#0D140E]/82 via-[36%] to-black/15 pointer-events-none"
+                      />
+
+                      {/* Top-Left Translucent Status Pill */}
+                      <div className="relative z-10 p-2.5 sm:p-3 flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 sm:py-1 rounded-full backdrop-blur-md text-[10px] sm:text-[11px] font-medium tracking-tight border ${
+                            isJoined
+                              ? 'bg-[#28643E]/85 text-white border-white/20'
+                              : ev.isOwner
+                              ? 'bg-[#111512]/75 text-[#F6D155] border-white/20'
+                              : 'bg-black/35 text-white/95 border-white/15'
+                          }`}
+                        >
+                          {statusBadgeLabel}
+                        </span>
+                      </div>
+
+                      {/* Bottom Overlay Metadata Block */}
+                      <div className="relative z-10 px-2.5 pb-2.5 sm:px-3.5 sm:pb-3.5 pt-4 space-y-2 text-white">
+                        {cardPhotos.length > 1 && (
+                          <div className="flex items-center justify-center gap-1">
+                            {cardPhotos.map((_, dotIdx) => (
+                              <button
+                                key={dotIdx}
+                                type="button"
+                                aria-label={`View photo ${dotIdx + 1}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCardPhotoIndex((prev) => ({ ...prev, [ev.id]: dotIdx }));
+                                }}
+                                className={`h-1 sm:h-1.5 rounded-full transition-all cursor-pointer ${
+                                  dotIdx === activePhotoIdx
+                                    ? 'w-3 bg-white'
+                                    : 'w-1 sm:w-1.5 bg-white/45 hover:bg-white/70'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <h3 className="font-display text-xs sm:text-[13px] lg:text-sm font-semibold text-white leading-snug truncate">
+                              {ev.title}
+                            </h3>
+                            <p className="text-[10px] sm:text-[11px] text-white/75 truncate mt-0.5">
+                              {ev.meetingPoint || `${loc.suburb}, ${loc.city}`}
+                              {distKm !== null ? ` · ${formatKmAway(distKm)}` : ''}
+                            </p>
+                          </div>
+
+                          <span className="font-display text-xs sm:text-[13px] lg:text-sm font-bold text-white tabular-nums whitespace-nowrap shrink-0">
+                            {rewardLabel || 'Free'}
+                          </span>
+                        </div>
+
+                        <div className="pt-2 border-t border-white/15 grid grid-cols-3 divide-x divide-white/15 text-[10px] sm:text-[11px] text-white/90">
+                          <div className="flex items-center gap-1 pr-1.5 min-w-0">
+                            <Calendar className="w-3 h-3 text-white/65 shrink-0" aria-hidden="true" />
+                            <span className="font-semibold tabular-nums truncate">
+                              {formatCompactDate(ev.date)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-center gap-1 px-1.5 min-w-0">
+                            <Users className="w-3 h-3 text-white/65 shrink-0" aria-hidden="true" />
+                            <span className="font-semibold tabular-nums truncate">
+                              {volCount}/{ev.maxVolunteers}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-end gap-1 pl-1.5 min-w-0">
+                            <Clock className="w-3 h-3 text-white/65 shrink-0" aria-hidden="true" />
+                            <span className="font-semibold tabular-nums truncate">
+                              {ev.durationHours}h
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
-
-              {/* 3-Tier Province / City / Suburb Filter + Search Toolbar */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <ProvinceLocationFilter
-                  selectedProvince={provinceFilter}
-                  selectedCity={cityFilter}
-                  selectedSuburb={suburbFilter}
-                  provinceCounts={provinceCounts}
-                  cityOptions={cityOptions}
-                  suburbOptions={suburbOptions}
-                  onChangeProvince={onChangeProvince}
-                  onChangeCity={onChangeCity}
-                  onChangeSuburb={onChangeSuburb}
-                  onClearAll={onClearRegionFilter}
-                  align="left"
-                />
-
-                <div className="relative w-full sm:w-72">
-                  <Search
-                    className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search suburb, city, province..."
-                    aria-label="Search community events"
-                    className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-[#DCE4DD] rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#3D634A]"
-                  />
-                </div>
-              </div>
-
-              {/* Main 2-Column Workspace: Numbered Feed (Left) + Sage Spotlight (Right on lg+) */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-7 space-y-4">
-                  {filteredEvents.length === 0 ? (
-                    <div className="bg-white border border-[#DCE4DD] rounded-2xl p-8 sm:p-10 text-center space-y-3">
-                      <p className="text-base font-semibold text-slate-900">
-                        No cleanup events match your current filter
-                      </p>
-                      <p className="text-sm text-slate-500 max-w-md mx-auto">
-                        Clear your province, city, or suburb filter or start a new sweep in this
-                        area.
-                      </p>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        {(provinceFilter !== 'all' ||
-                          cityFilter !== 'all' ||
-                          suburbFilter !== 'all') && (
-                          <button
-                            type="button"
-                            onClick={onClearRegionFilter}
-                            className="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
-                          >
-                            Show All Provinces
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={onOpenCreateEvent}
-                          className="px-4 py-2 text-sm font-semibold text-white bg-[#3D634A] hover:bg-[#33543E] rounded-xl cursor-pointer"
-                        >
-                          Post Cleanup Event
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {filteredEvents.map((ev, index) => {
-                        const loc = inferSouthAfricanLocation(ev);
-                        const isJoined = isEventJoinedByMe(ev.id);
-                        const volCount = getVolunteerCount(ev);
-                        const isFull = volCount >= ev.maxVolunteers;
-                        const isSelected = ev.id === selectedEventId;
-
-                        return (
-                          <div
-                            key={ev.id}
-                            className={`bg-white border rounded-2xl p-3 sm:p-4 transition-all ${
-                              isSelected
-                                ? 'border-[#3D634A] ring-2 ring-[#3D634A]/15 shadow-xs'
-                                : 'border-[#E3EAE4] hover:border-[#B6C8B9]'
-                            }`}
-                          >
-                            <div className="flex items-start gap-3 sm:gap-4">
-                              {/* Square Rounded Thumbnail Photo */}
-                              <button
-                                type="button"
-                                onClick={() => handleSelectEvent(ev.id)}
-                                className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden bg-[#F1F5F1] border border-[#E3EAE4] shrink-0 cursor-pointer"
-                              >
-                                <ResilientImage
-                                  src={ev.bannerUrl}
-                                  alt={ev.title}
-                                  fallbackLabel={ev.locationName}
-                                  className="w-full h-full object-cover"
-                                />
-                              </button>
-
-                              {/* Middle: Numbered Circle + Title + Location & Volunteer Summary */}
-                              <button
-                                type="button"
-                                onClick={() => handleSelectEvent(ev.id)}
-                                className="flex-1 min-w-0 text-left space-y-1 cursor-pointer"
-                              >
-                                <div className="flex items-start gap-2">
-                                  <span
-                                    className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
-                                      isSelected
-                                        ? 'bg-[#3D634A] text-white'
-                                        : 'bg-[#436C51]/90 text-white'
-                                    }`}
-                                  >
-                                    {index + 1}
-                                  </span>
-                                  <h2 className="font-display text-sm sm:text-base font-bold text-slate-900 leading-snug line-clamp-2">
-                                    {ev.title}
-                                  </h2>
-                                </div>
-
-                                <p className="text-xs text-slate-600 line-clamp-2 pl-8">
-                                  {loc.suburb} · {loc.city}, {loc.province} —{' '}
-                                  <span className="font-semibold text-[#3D634A]">
-                                    {formatEventDate(ev.date, ev.startTime)}
-                                  </span>
-                                </p>
-
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 pl-8 tabular-nums">
-                                  <span>
-                                    <strong className="text-slate-800">{volCount}</strong> /{' '}
-                                    {ev.maxVolunteers} volunteers
-                                  </span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>{ev.comments.length} notes</span>
-                                </div>
-                              </button>
-
-                              {/* Right: Square Action Button (Quick Join / Open Spotlight) */}
-                              <div className="flex flex-col items-end gap-2 shrink-0">
-                                <button
-                                  type="button"
-                                  disabled={busyEventId === ev.id || (!isJoined && isFull)}
-                                  onClick={() => handleToggleJoin(ev)}
-                                  title={
-                                    isJoined
-                                      ? 'Joined — click to leave'
-                                      : isFull
-                                      ? 'Crew Full'
-                                      : 'Join Cleanup'
-                                  }
-                                  aria-label={
-                                    isJoined
-                                      ? `Leave ${ev.title}`
-                                      : isFull
-                                      ? `${ev.title} crew full`
-                                      : `Join ${ev.title}`
-                                  }
-                                  className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 ${
-                                    isJoined
-                                      ? 'bg-[#3D634A] border-[#3D634A] text-[#EAE8BA]'
-                                      : 'bg-white border-[#DCE4DD] text-slate-700 hover:border-[#3D634A] hover:text-[#3D634A]'
-                                  }`}
-                                >
-                                  {isJoined ? (
-                                    <Check className="w-4 h-4" aria-hidden="true" />
-                                  ) : (
-                                    <Plus className="w-4 h-4" aria-hidden="true" />
-                                  )}
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => handleSelectEvent(ev.id)}
-                                  aria-label={`Open details for ${ev.title}`}
-                                  className="lg:hidden inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#3D634A]"
-                                >
-                                  <span>Details</span>
-                                  <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Inline name prompt inside feed card if user quick-joins without a name */}
-                            {namePromptEventId === ev.id && (
-                              <form
-                                onSubmit={(e) => handleConfirmJoinName(e, ev.id)}
-                                className="mt-3 pt-3 border-t border-[#E3EAE4] flex flex-wrap items-center gap-2"
-                              >
-                                <input
-                                  type="text"
-                                  required
-                                  autoFocus
-                                  value={draftName}
-                                  onChange={(e) => setDraftName(e.target.value)}
-                                  placeholder="Your name for the roster"
-                                  className="flex-1 min-w-[150px] px-3 py-1.5 text-xs bg-[#FAFBF9] border border-[#DCE4DD] rounded-lg focus:outline-none focus:border-[#3D634A]"
-                                />
-                                <button
-                                  type="submit"
-                                  disabled={busyEventId === ev.id}
-                                  className="px-3 py-1.5 text-xs font-semibold text-white bg-[#3D634A] hover:bg-[#33543E] rounded-lg cursor-pointer"
-                                >
-                                  Confirm RSVP
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setNamePromptEventId(null)}
-                                  className="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
-                                >
-                                  Cancel
-                                </button>
-                              </form>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Bottom Community Snapshot (Inspired by bottom prompt strip of Screen 1) */}
-                  <div className="bg-white border border-[#E3EAE4] rounded-2xl p-4 sm:p-5 text-center space-y-3">
-                    <div className="space-y-0.5">
-                      <p className="text-xs sm:text-sm font-bold text-slate-900">
-                        South Africa Civic Cleanup Pulse
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Live neighborhood drives and reported hotspots across all 9 provinces
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                      <div className="p-2.5 rounded-xl bg-[#F4F7F4] flex flex-col items-center gap-1">
-                        <span className="w-8 h-8 rounded-full bg-[#3D634A] text-white font-display text-sm font-bold tabular-nums flex items-center justify-center">
-                          {events.length}
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-600">
-                          Upcoming Drives
-                        </span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-[#F4F7F4] flex flex-col items-center gap-1">
-                        <span className="w-8 h-8 rounded-full bg-[#436C51] text-[#F2F0C9] font-display text-sm font-bold tabular-nums flex items-center justify-center">
-                          {totalVolunteers}
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-600">
-                          Volunteers Active
-                        </span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-[#FBF7EE] flex flex-col items-center gap-1">
-                        <span className="w-8 h-8 rounded-full bg-[#D7E2D8] text-[#24412E] font-display text-sm font-bold tabular-nums flex items-center justify-center">
-                          {openSpotsCount}
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-600">
-                          Spots Needing Care
-                        </span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-[#F4F7F4] flex flex-col items-center gap-1">
-                        <span className="w-8 h-8 rounded-full bg-[#C8D8CA] text-[#24412E] font-display text-sm font-bold tabular-nums flex items-center justify-center">
-                          {cleanedCount}
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-600">
-                          Areas Cleared
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Desktop Right Column: Sage-Forest Selected Event Spotlight */}
-                <div className="hidden lg:block lg:col-span-5">
-                  {renderDetailSpotlight(false)}
-                </div>
-              </div>
-            </div>
-          </section>
-        </>
-      )}
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

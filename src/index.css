@@ -7,10 +7,15 @@
 }
 
 @layer base {
+  html, body, #root {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   body {
     font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f8fafc;
+    color: #111512;
+    background-color: #f4f8ee;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -22,40 +27,553 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Leaflet map refinements to align with CleanCommons surface hierarchy */
-.leaflet-container {
+/* MapLibre GL JS refinements to align with CleanCommons eco-botanical styling */
+.maplibregl-map {
+  width: 100%;
+  height: 100%;
   font-family: var(--font-sans);
-  background-color: #e2e8f0;
-  z-index: 1;
+  background-color: #f8f4f0;
 }
 
-.leaflet-control-attribution {
+.maplibregl-ctrl-group {
+  border-radius: 16px !important;
+  border: 1px solid #dce7ce !important;
+  box-shadow: 0 4px 12px rgb(17 21 18 / 0.08) !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+  width: 34px !important;
+  height: 34px !important;
+  background-color: #ffffff !important;
+}
+
+.maplibregl-ctrl-group button:hover {
+  background-color: #f4f8ee !important;
+}
+
+.maplibregl-ctrl-attrib {
   font-size: 11px !important;
   background: rgba(255, 255, 255, 0.88) !important;
-  color: #475569 !important;
-  padding: 2px 6px !important;
+  color: #3e4d3c !important;
+  padding: 2px 8px !important;
+  border-radius: 9999px 0 0 0;
 }
 
-.leaflet-popup-content-wrapper {
-  border-radius: 10px !important;
-  box-shadow: 0 10px 25px -5px rgb(15 23 42 / 0.14), 0 4px 10px -6px rgb(15 23 42 / 0.08) !important;
-  border: 1px solid #e2e8f0;
-  padding: 0 !important;
-}
-
-.leaflet-popup-content {
-  margin: 0 !important;
-  min-width: 220px;
+.maplibregl-popup-content {
+  border-radius: 14px !important;
+  box-shadow: 0 12px 28px -6px rgb(17 21 18 / 0.16), 0 4px 10px -6px rgb(17 21 18 / 0.1) !important;
+  border: 1px solid #d5e2c3;
+  padding: 6px 10px !important;
+  font-family: var(--font-sans);
 }
 
 .cleancommons-pin {
   background: transparent;
   border: none;
+  cursor: pointer;
+}
+
+/* Endless live trash-into-bin pour animations */
+@keyframes ccPourLeft {
+  0% {
+    transform: translate(28px, -16px) rotate(-18deg) scale(0.84);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  52% {
+    transform: translate(68px, 68px) rotate(16deg) scale(0.98);
+    opacity: 1;
+  }
+  84% {
+    transform: translate(98px, 146px) rotate(32deg) scale(0.9);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(106px, 174px) rotate(40deg) scale(0.82);
+    opacity: 0;
+  }
+}
+
+@keyframes ccPourCenterLeft {
+  0% {
+    transform: translate(118px, -18px) rotate(14deg) scale(0.86);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  52% {
+    transform: translate(126px, 68px) rotate(-8deg) scale(0.98);
+    opacity: 1;
+  }
+  84% {
+    transform: translate(134px, 148px) rotate(-20deg) scale(0.9);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(138px, 174px) rotate(-26deg) scale(0.82);
+    opacity: 0;
+  }
+}
+
+@keyframes ccPourCenterRight {
+  0% {
+    transform: translate(164px, -18px) rotate(-12deg) scale(0.86);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  52% {
+    transform: translate(166px, 68px) rotate(10deg) scale(0.98);
+    opacity: 1;
+  }
+  84% {
+    transform: translate(166px, 148px) rotate(22deg) scale(0.9);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(166px, 174px) rotate(28deg) scale(0.82);
+    opacity: 0;
+  }
+}
+
+@keyframes ccPourRight {
+  0% {
+    transform: translate(274px, -16px) rotate(18deg) scale(0.84);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  52% {
+    transform: translate(234px, 68px) rotate(-16deg) scale(0.98);
+    opacity: 1;
+  }
+  84% {
+    transform: translate(202px, 146px) rotate(-30deg) scale(0.9);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(194px, 174px) rotate(-38deg) scale(0.82);
+    opacity: 0;
+  }
+}
+
+@keyframes ccStreamFlow {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -20;
+  }
+}
+
+.cc-pour-item {
+  transform-box: fill-box;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.cc-pour-left {
+  animation: ccPourLeft 3.6s cubic-bezier(0.38, 0.04, 0.8, 0.72) infinite;
+}
+
+.cc-pour-center-left {
+  animation: ccPourCenterLeft 3.3s cubic-bezier(0.38, 0.04, 0.8, 0.72) infinite;
+}
+
+.cc-pour-center-right {
+  animation: ccPourCenterRight 3.15s cubic-bezier(0.38, 0.04, 0.8, 0.72) infinite;
+}
+
+.cc-pour-right {
+  animation: ccPourRight 3.6s cubic-bezier(0.38, 0.04, 0.8, 0.72) infinite;
+}
+
+.cc-stream-flow {
+  animation: ccStreamFlow 1.05s linear infinite;
+}
+
+.cc-delay-l1 { animation-delay: -0.2s; }
+.cc-delay-l2 { animation-delay: -1.1s; }
+.cc-delay-l3 { animation-delay: -2.0s; }
+.cc-delay-l4 { animation-delay: -2.9s; }
+
+.cc-delay-cl1 { animation-delay: -0.35s; }
+.cc-delay-cl2 { animation-delay: -1.45s; }
+.cc-delay-cl3 { animation-delay: -2.55s; }
+
+.cc-delay-cr1 { animation-delay: -0.15s; }
+.cc-delay-cr2 { animation-delay: -1.2s; }
+.cc-delay-cr3 { animation-delay: -2.25s; }
+
+.cc-delay-r1 { animation-delay: -0.55s; }
+.cc-delay-r2 { animation-delay: -1.45s; }
+.cc-delay-r3 { animation-delay: -2.35s; }
+.cc-delay-r4 { animation-delay: -3.25s; }
+
+@keyframes ccFadeSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cc-auth-reveal {
+  animation: ccFadeSlideIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes ccVisualSwap {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ccSpinSlow {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ccCounterSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes ccLeafSway {
+  0%, 100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes ccMoteRise {
+  0% {
+    transform: translateY(14px) scale(0.7);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateY(-28px) scale(1.08);
+    opacity: 0;
+  }
+}
+
+@keyframes ccBeaconPulse {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.18;
+  }
+}
+
+@keyframes ccFloatBob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.cc-visual-swap {
+  animation: ccVisualSwap 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cc-spin-slow {
+  transform-box: view-box;
+  transform-origin: 160px 156px;
+  animation: ccSpinSlow 22s linear infinite;
+}
+
+.cc-counter-spin {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: ccCounterSpin 22s linear infinite;
+}
+
+.cc-leaf-sway {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: ccLeafSway 3.4s ease-in-out infinite;
+}
+
+.cc-mote-rise {
+  animation: ccMoteRise 3.2s ease-out infinite;
+}
+
+.cc-mote-delay-1 { animation-delay: -0.4s; }
+.cc-mote-delay-2 { animation-delay: -1.5s; }
+.cc-mote-delay-3 { animation-delay: -2.4s; }
+
+.cc-beacon-pulse {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: ccBeaconPulse 2.4s ease-in-out infinite;
+}
+
+.cc-float-bob {
+  animation: ccFloatBob 3.8s ease-in-out infinite;
+}
+
+@keyframes ccScanSweep {
+  0%, 100% {
+    transform: translateY(-28px);
+    opacity: 0.2;
+  }
+  50% {
+    transform: translateY(34px);
+    opacity: 0.9;
+  }
+}
+
+@keyframes ccRadarPing {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes ccPinBounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  45% {
+    transform: translateY(-11px) scale(1.04);
+  }
+  70% {
+    transform: translateY(1px) scale(0.98);
+  }
+}
+
+@keyframes ccSpinReverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.cc-scan-sweep {
+  animation: ccScanSweep 2.6s ease-in-out infinite;
+}
+
+.cc-radar-ping {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: ccRadarPing 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.cc-radar-ping-delay {
+  animation-delay: -1.4s;
+}
+
+.cc-pin-bounce {
+  animation: ccPinBounce 2.2s ease-in-out infinite;
+}
+
+.cc-spin-reverse {
+  transform-box: view-box;
+  transform-origin: 160px 156px;
+  animation: ccSpinReverse 28s linear infinite;
+}
+
+@keyframes ccBoomHoist {
+  0%, 10% {
+    transform: rotate(20deg);
+  }
+  25%, 63% {
+    transform: rotate(-16deg);
+  }
+  79%, 100% {
+    transform: rotate(20deg);
+  }
+}
+
+@keyframes ccSkipCounterLevel {
+  0%, 10% {
+    transform: rotate(-20deg);
+  }
+  25%, 63% {
+    transform: rotate(16deg);
+  }
+  79%, 100% {
+    transform: rotate(-20deg);
+  }
+}
+
+@keyframes ccTruckIdle {
+  0%, 20%, 66%, 100% {
+    transform: translateY(0px);
+  }
+  25% {
+    transform: translateY(1.5px);
+  }
+  30%, 58% {
+    transform: translateY(-0.5px);
+  }
+  79% {
+    transform: translateY(2px);
+  }
+  85% {
+    transform: translateY(0px);
+  }
+}
+
+@keyframes ccRubbishToss1 {
+  0%, 24% {
+    opacity: 0;
+    transform: translate(0px, 4px) scale(0.85) rotate(0deg);
+  }
+  29% {
+    opacity: 1;
+    transform: translate(10px, -18px) scale(1) rotate(-14deg);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(34px, -46px) scale(1.05) rotate(12deg);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(54px, -16px) scale(0.95) rotate(26deg);
+  }
+  56%, 100% {
+    opacity: 0;
+    transform: translate(58px, -2px) scale(0.8) rotate(32deg);
+  }
+}
+
+@keyframes ccRubbishToss2 {
+  0%, 34% {
+    opacity: 0;
+    transform: translate(0px, 4px) scale(0.85) rotate(0deg);
+  }
+  39% {
+    opacity: 1;
+    transform: translate(12px, -16px) scale(1) rotate(10deg);
+  }
+  49% {
+    opacity: 1;
+    transform: translate(36px, -42px) scale(1.04) rotate(-12deg);
+  }
+  58% {
+    opacity: 1;
+    transform: translate(56px, -14px) scale(0.94) rotate(-24deg);
+  }
+  63%, 100% {
+    opacity: 0;
+    transform: translate(60px, -2px) scale(0.8) rotate(-28deg);
+  }
+}
+
+.cc-boom-hoist {
+  transform-box: view-box;
+  transform-origin: 162px 224px;
+  animation: ccBoomHoist 5.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.cc-skip-counter-level {
+  transform-box: view-box;
+  transform-origin: 102px 160px;
+  animation: ccSkipCounterLevel 5.6s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.cc-truck-idle {
+  animation: ccTruckIdle 5.6s ease-in-out infinite;
+}
+
+.cc-rubbish-toss-1 {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: ccRubbishToss1 5.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+}
+
+.cc-rubbish-toss-2 {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: ccRubbishToss2 5.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+}
+
+@keyframes ccWorldSweep {
+  0% {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+  15%, 85% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateX(300px);
+    opacity: 0;
+  }
+}
+
+.cc-world-sweep {
+  animation: ccWorldSweep 4.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .cc-pour-item,
+  .cc-stream-flow,
+  .cc-auth-reveal,
+  .cc-visual-swap,
+  .cc-spin-slow,
+  .cc-counter-spin,
+  .cc-leaf-sway,
+  .cc-mote-rise,
+  .cc-beacon-pulse,
+  .cc-float-bob,
+  .cc-scan-sweep,
+  .cc-radar-ping,
+  .cc-pin-bounce,
+  .cc-spin-reverse,
+  .cc-boom-hoist,
+  .cc-skip-counter-level,
+  .cc-truck-idle,
+  .cc-rubbish-toss-1,
+  .cc-rubbish-toss-2,
+  .cc-world-sweep {
+    animation: none !important;
+    opacity: 1 !important;
   }
 }

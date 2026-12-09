@@ -1,15 +1,23 @@
 import type {
+  ArticleTopic,
   AuthSessionResponse,
   AuthUser,
   CleanupEvent,
   CleanupSpot,
+  CommunityArticle,
   EventVolunteer,
   GeocodeResult,
+  NicheCategoryId,
+  RecycleMaterial,
+  RecyclableListing,
+  RecyclingCompany,
+  RecyclingMaterialRate,
   ReporterAuthResponse,
   RouteProfile,
   RouteResult,
   SpotPriority,
   SpotStatus,
+  UserAccountType,
 } from '../types';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -36,7 +44,17 @@ function authHeader(token?: string | null): Record<string, string> | undefined {
 
 export const api = {
   auth: {
-    register: (payload: { email: string; password: string; displayName: string }) =>
+    register: (payload: {
+      email: string;
+      password: string;
+      displayName: string;
+      accountType?: UserAccountType;
+      country?: string;
+      stateProvince?: string;
+      suburb?: string;
+      nicheCategory?: NicheCategoryId;
+      nicheFocus?: string;
+    }) =>
       requestJson<AuthSessionResponse>('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -51,6 +69,31 @@ export const api = {
     me: (token: string) =>
       requestJson<{ user: AuthUser }>('/api/auth/me', {
         headers: authHeader(token),
+      }),
+
+    updateRole: (accountType: UserAccountType, token: string) =>
+      requestJson<AuthSessionResponse>('/api/auth/role', {
+        method: 'PATCH',
+        headers: authHeader(token),
+        body: JSON.stringify({ accountType }),
+      }),
+
+    updateProfile: (
+      payload: {
+        displayName?: string;
+        accountType?: UserAccountType;
+        country?: string;
+        stateProvince?: string;
+        suburb?: string;
+        nicheCategory?: NicheCategoryId;
+        nicheFocus?: string;
+      },
+      token: string
+    ) =>
+      requestJson<AuthSessionResponse>('/api/auth/profile', {
+        method: 'PATCH',
+        headers: authHeader(token),
+        body: JSON.stringify(payload),
       }),
 
     logout: (token: string) =>
@@ -131,6 +174,8 @@ export const api = {
       organizer: string;
       suppliesProvided: string[];
       maxVolunteers: number;
+      participantReward?: number;
+      rewardCurrency?: string;
       bannerUrl?: string;
       reporterPasscode?: string;
     },
@@ -182,6 +227,135 @@ export const api = {
       }
     ),
 
+  recycling: {
+    getCompanies: (authToken?: string | null) =>
+      requestJson<RecyclingCompany[]>('/api/recycling/companies', {
+        headers: authHeader(authToken),
+      }),
+
+    createCompany: (
+      payload: {
+        name: string;
+        description: string;
+        address: string;
+        neighborhood: string;
+        lat: number;
+        lng: number;
+        pickupAvailable: boolean;
+        dropoffAvailable: boolean;
+        minPickupKg: number;
+        operatingHours: string;
+        contactPhone?: string;
+        currency: string;
+        rates: RecyclingMaterialRate[];
+        bannerUrl?: string;
+      },
+      authToken: string
+    ) =>
+      requestJson<RecyclingCompany>('/api/recycling/companies', {
+        method: 'POST',
+        headers: authHeader(authToken),
+        body: JSON.stringify(payload),
+      }),
+
+    updateCompany: (
+      id: string,
+      payload: Partial<{
+        description: string;
+        pickupAvailable: boolean;
+        dropoffAvailable: boolean;
+        minPickupKg: number;
+        operatingHours: string;
+        contactPhone: string;
+        rates: RecyclingMaterialRate[];
+      }>,
+      authToken: string
+    ) =>
+      requestJson<RecyclingCompany>(`/api/recycling/companies/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: authHeader(authToken),
+        body: JSON.stringify(payload),
+      }),
+
+    deleteCompany: (id: string, authToken: string) =>
+      requestJson<{ ok: boolean; id: string }>(`/api/recycling/companies/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: authHeader(authToken),
+      }),
+
+    getListings: (authToken?: string | null) =>
+      requestJson<RecyclableListing[]>('/api/recycling/listings', {
+        headers: authHeader(authToken),
+      }),
+
+    createListing: (
+      payload: {
+        title: string;
+        description: string;
+        material: RecycleMaterial;
+        weightKg: number;
+        askingPricePerKg?: number;
+        currency: string;
+        pickupPreference: 'pickup_requested' | 'can_drop_off' | 'either';
+        address: string;
+        neighborhood: string;
+        lat: number;
+        lng: number;
+        photoUrl?: string;
+        targetCompanyId?: string;
+      },
+      authToken: string
+    ) =>
+      requestJson<RecyclableListing>('/api/recycling/listings', {
+        method: 'POST',
+        headers: authHeader(authToken),
+        body: JSON.stringify(payload),
+      }),
+
+    submitOffer: (
+      listingId: string,
+      payload: {
+        companyId?: string;
+        companyName?: string;
+        pricePerKg: number;
+        pickupWindow: string;
+        message: string;
+      },
+      authToken: string
+    ) =>
+      requestJson<RecyclableListing>(
+        `/api/recycling/listings/${encodeURIComponent(listingId)}/offers`,
+        {
+          method: 'POST',
+          headers: authHeader(authToken),
+          body: JSON.stringify(payload),
+        }
+      ),
+
+    acceptOffer: (listingId: string, offerId: string, authToken: string) =>
+      requestJson<RecyclableListing>(`/api/recycling/listings/${encodeURIComponent(listingId)}`, {
+        method: 'PATCH',
+        headers: authHeader(authToken),
+        body: JSON.stringify({ action: 'accept_offer', offerId }),
+      }),
+
+    markCollected: (listingId: string, authToken: string) =>
+      requestJson<RecyclableListing>(`/api/recycling/listings/${encodeURIComponent(listingId)}`, {
+        method: 'PATCH',
+        headers: authHeader(authToken),
+        body: JSON.stringify({ action: 'mark_collected' }),
+      }),
+
+    deleteListing: (listingId: string, authToken: string) =>
+      requestJson<{ ok: boolean; id: string }>(
+        `/api/recycling/listings/${encodeURIComponent(listingId)}`,
+        {
+          method: 'DELETE',
+          headers: authHeader(authToken),
+        }
+      ),
+  },
+
   searchAddress: (q: string) =>
     requestJson<GeocodeResult[]>(`/api/geocode/search?q=${encodeURIComponent(q)}`),
 
@@ -198,4 +372,35 @@ export const api = {
     requestJson<RouteResult>(
       `/api/route?fromLat=${fromLat}&fromLng=${fromLng}&toLat=${toLat}&toLng=${toLng}&profile=${profile}`
     ),
+
+  articles: {
+    list: (authToken?: string | null) =>
+      requestJson<CommunityArticle[]>('/api/articles', {
+        headers: authHeader(authToken),
+      }),
+
+    create: (
+      payload: {
+        title: string;
+        summary: string;
+        topic: ArticleTopic;
+        coverUrl?: string;
+        body: string;
+        keyTakeaways?: string[];
+      },
+      authToken: string
+    ) =>
+      requestJson<CommunityArticle>('/api/articles', {
+        method: 'POST',
+        headers: authHeader(authToken),
+        body: JSON.stringify(payload),
+      }),
+
+    remove: (id: string, authToken: string) =>
+      requestJson<{ ok: boolean; id: string }>(`/api/articles/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: authHeader(authToken),
+      }),
+  },
 };
+

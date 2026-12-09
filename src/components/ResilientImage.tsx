@@ -29,12 +29,12 @@ export function ResilientImage({
   if (!safe || failed) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-slate-100 to-slate-200 text-slate-500 p-4 text-center ${className}`}
+        className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#F4F8EE] to-[#DCE7CE] text-[#4D5E4E] p-4 text-center ${className}`}
         role="img"
         aria-label={alt}
       >
-        <MapPin className="w-6 h-6 text-emerald-700/70 mb-1.5" aria-hidden="true" />
-        <span className="text-xs font-medium text-slate-600 line-clamp-2">
+        <MapPin className="w-6 h-6 text-[#28643E] mb-1.5" aria-hidden="true" />
+        <span className="text-xs font-medium text-[#314133] line-clamp-2">
           {fallbackLabel || alt}
         </span>
       </div>

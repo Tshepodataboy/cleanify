@@ -44,9 +44,9 @@ export function getStatusLabel(status: SpotStatus): string {
 }
 
 export function getStatusTextClass(status: SpotStatus): string {
-  if (status === 'cleaned') return 'text-emerald-700 font-semibold';
-  if (status === 'scheduled') return 'text-sky-700 font-semibold';
-  return 'text-amber-700 font-semibold';
+  if (status === 'cleaned') return 'text-[#28643E] font-semibold';
+  if (status === 'scheduled') return 'text-[#D96D20] font-semibold';
+  return 'text-[#B55415] font-semibold';
 }
 
 export function getPriorityLabel(priority: SpotPriority): string {
@@ -56,7 +56,7 @@ export function getPriorityLabel(priority: SpotPriority): string {
 }
 
 export function getPriorityTextClass(priority: SpotPriority): string {
-  if (priority === 'high') return 'text-red-700 font-semibold';
-  if (priority === 'low') return 'text-slate-600 font-medium';
-  return 'text-slate-700 font-medium';
+  if (priority === 'high') return 'text-[#D96D20] font-semibold';
+  if (priority === 'low') return 'text-[#5A6C5B] font-medium';
+  return 'text-[#314133] font-medium';
 }

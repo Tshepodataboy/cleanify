@@ -5,16 +5,25 @@ import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
+  ArticleTopic,
   AuthUser,
   CleanupEvent,
   CleanupSpot,
+  CommunityArticle,
   EventComment,
   EventVolunteer,
   GeocodeResult,
+  NicheCategoryId,
+  RecycleMaterial,
+  RecyclableListing,
+  RecyclableOffer,
+  RecyclingCompany,
+  RecyclingMaterialRate,
   RouteProfile,
   RouteResult,
   SpotPriority,
   SpotStatus,
+  UserAccountType,
 } from './src/types.ts';
 
 dotenv.config();
@@ -376,6 +385,111 @@ function createInitialSeed(): StoreState {
       createdAt: iso(-6),
       upvotes: 9,
     },
+    {
+      id: 'spot-uk-camden-12',
+      title: 'Camden Lock Canal Towpath Litter',
+      description:
+        'Floating beverage cans, takeaway coffee cups, and snack wrappers trapped along the lock basin reeds and brick towpath wall.',
+      address: "Regent's Canal Towpath, Camden Town, London, United Kingdom",
+      neighborhood: 'Camden Town, London',
+      lat: 51.5416,
+      lng: -0.1469,
+      priority: 'high',
+      status: 'scheduled',
+      wasteTypes: ['Plastics', 'Glass & Metal'],
+      photoUrl: '/src/assets/images/spot_riverbank_plastics_1795254462665.jpg',
+      reportedBy: 'Oliver Bennett',
+      createdAt: iso(-18),
+      upvotes: 19,
+    },
+    {
+      id: 'spot-us-sf-13',
+      title: 'Embarcadero Pier Drift & Packaging',
+      description:
+        'Bay wind pushed food wrappers, foam cups, and tangled twine beneath the waterfront promenade railing near Pier 45.',
+      address: 'Pier 45 Walkway, Embarcadero, San Francisco, United States',
+      neighborhood: 'Embarcadero, San Francisco',
+      lat: 37.8087,
+      lng: -122.4098,
+      priority: 'high',
+      status: 'scheduled',
+      wasteTypes: ['Marine Drift', 'Packaging'],
+      photoUrl: '/src/assets/images/spot_coastal_drift_1795254462455.jpg',
+      reportedBy: 'Maya Lin',
+      createdAt: iso(-12),
+      upvotes: 22,
+    },
+    {
+      id: 'spot-jp-asakusa-14',
+      title: 'Sumida River Terrace Plastics',
+      description:
+        'Windblown PET bottles and festival packaging caught along the lower embankment stairs near Sumida Park.',
+      address: 'Sumida Park Terrace, Asakusa, Tokyo, Japan',
+      neighborhood: 'Asakusa, Tokyo',
+      lat: 35.7117,
+      lng: 139.8005,
+      priority: 'medium',
+      status: 'scheduled',
+      wasteTypes: ['Plastics', 'Packaging'],
+      photoUrl: '/src/assets/images/spot_riverbank_plastics_1795254462665.jpg',
+      reportedBy: 'Kenji Takahashi',
+      createdAt: iso(-10),
+      upvotes: 16,
+    },
+    {
+      id: 'spot-au-bondi-15',
+      title: 'Bondi Headland Coastal Steps Drift',
+      description:
+        'Microplastics, bottle caps, and discarded picnic packaging scattered in the coastal shrubs above the southern headland stairs.',
+      address: 'Notts Ave & Bondi Coastal Walk, Bondi Beach, Sydney, Australia',
+      neighborhood: 'Bondi Beach, Sydney',
+      lat: -33.8915,
+      lng: 151.2767,
+      priority: 'high',
+      status: 'scheduled',
+      wasteTypes: ['Marine Drift', 'Plastics'],
+      photoUrl: '/src/assets/images/spot_coastal_drift_1795254462455.jpg',
+      reportedBy: 'Chloe Mitchell',
+      createdAt: iso(-8),
+      upvotes: 21,
+    },
+    {
+      id: 'spot-ke-westlands-16',
+      title: 'Karura Edge Stream & Footbridge Plastics',
+      description:
+        'Heavy afternoon runoff carried plastic sachets, bottles, and packaging into the culvert beside the Westlands trailhead.',
+      address: 'Limuru Rd Trailhead, Westlands, Nairobi, Kenya',
+      neighborhood: 'Westlands, Nairobi',
+      lat: -1.2519,
+      lng: 36.8245,
+      priority: 'high',
+      status: 'scheduled',
+      wasteTypes: ['Plastics', 'Packaging'],
+      photoUrl: '/src/assets/images/spot_underpass_dumping_1795254462665.jpg',
+      reportedBy: 'Amina Wanjiku',
+      createdAt: iso(-15),
+      upvotes: 17,
+    },
+    {
+      id: 'spot-br-vilamariana-17',
+      title: 'Ibirapuera Perimeter Creek Restoration',
+      description:
+        'Volunteers cleared 450 meters of creek bank along Gate 7 and separated aluminum cans and PET plastics for cooperative recycling.',
+      address: 'Av. República do Líbano, Vila Mariana, São Paulo, Brazil',
+      neighborhood: 'Vila Mariana, São Paulo',
+      lat: -23.5874,
+      lng: -46.6576,
+      priority: 'low',
+      status: 'cleaned',
+      wasteTypes: ['Plastics', 'Glass & Metal'],
+      photoUrl: '/src/assets/images/spot_underpass_dumping_1795254462665.jpg',
+      afterPhotoUrl: '/src/assets/images/spot_alley_cleaned_1795254462196.jpg',
+      reportedBy: 'Lucas Ferreira',
+      createdAt: iso(-96),
+      cleanedAt: iso(-19),
+      bagsCollected: 18,
+      upvotes: 29,
+    },
   ];
 
   const events: CleanupEvent[] = [
@@ -678,6 +792,129 @@ function createInitialSeed(): StoreState {
       comments: [],
       bannerUrl: '/src/assets/images/spot_coastal_drift_1795254462455.jpg',
       createdAt: iso(-8),
+    },
+    {
+      id: 'event-uk-camden-11',
+      spotId: 'spot-uk-camden-12',
+      title: "Regent's Canal Towpath & Lock Cleanup",
+      description:
+        'Weekend canal-side sweep in Camden Town using long-reach grabbers to clear floating plastics and recyclable cans before lock maintenance.',
+      locationName: 'Camden Town, London',
+      meetingPoint: 'Camden Lock footbridge beside Chalk Farm Road entrance',
+      lat: 51.5416,
+      lng: -0.1469,
+      date: futureDate(3),
+      startTime: '10:00',
+      durationHours: 2,
+      organizer: 'Oliver Bennett',
+      suppliesProvided: ['Heavy-Duty Bags', 'Work Gloves', 'Litter Grabbers'],
+      maxVolunteers: 20,
+      volunteers: [
+        { id: 'v-33', name: 'Oliver Bennett', joinedAt: iso(-16) },
+        { id: 'v-34', name: 'Sophie Clarke', joinedAt: iso(-12) },
+        { id: 'v-35', name: 'Liam Patel', joinedAt: iso(-6) },
+      ],
+      comments: [],
+      bannerUrl: '/src/assets/images/event_community_cleanup_1795254462822.jpg',
+      createdAt: iso(-16),
+    },
+    {
+      id: 'event-us-sf-12',
+      spotId: 'spot-us-sf-13',
+      title: 'San Francisco Waterfront & Pier 45 Sweep',
+      description:
+        'Join neighbors along the Embarcadero to remove windblown plastics, fishing twine, and micro-debris from waterfront planters and seawalls.',
+      locationName: 'Embarcadero, San Francisco',
+      meetingPoint: 'Pier 45 plaza bench facing Aquatic Park Cove',
+      lat: 37.8087,
+      lng: -122.4098,
+      date: futureDate(4),
+      startTime: '09:30',
+      durationHours: 2,
+      organizer: 'Maya Lin',
+      suppliesProvided: ['Heavy-Duty Bags', 'Work Gloves', 'Litter Grabbers', 'Refreshments'],
+      maxVolunteers: 24,
+      volunteers: [
+        { id: 'v-36', name: 'Maya Lin', joinedAt: iso(-11) },
+        { id: 'v-37', name: 'Jordan Brooks', joinedAt: iso(-8) },
+        { id: 'v-38', name: 'Elena Gomez', joinedAt: iso(-4) },
+      ],
+      comments: [],
+      bannerUrl: '/src/assets/images/spot_coastal_drift_1795254462455.jpg',
+      createdAt: iso(-12),
+    },
+    {
+      id: 'event-jp-asakusa-13',
+      spotId: 'spot-jp-asakusa-14',
+      title: 'Sumida Riverbank & Asakusa Morning Clean',
+      description:
+        'Early morning community walk sorting PET bottles, burnable litter, and aluminum cans along the Sumida River pedestrian terrace.',
+      locationName: 'Asakusa, Tokyo',
+      meetingPoint: 'Sumida Park south promenade steps near Azuma Bridge',
+      lat: 35.7117,
+      lng: 139.8005,
+      date: futureDate(6),
+      startTime: '08:00',
+      durationHours: 1.5,
+      organizer: 'Kenji Takahashi',
+      suppliesProvided: ['Heavy-Duty Bags', 'Work Gloves', 'Litter Grabbers'],
+      maxVolunteers: 18,
+      volunteers: [
+        { id: 'v-39', name: 'Kenji Takahashi', joinedAt: iso(-10) },
+        { id: 'v-40', name: 'Yumi Sato', joinedAt: iso(-5) },
+      ],
+      comments: [],
+      bannerUrl: '/src/assets/images/spot_riverbank_plastics_1795254462665.jpg',
+      createdAt: iso(-10),
+    },
+    {
+      id: 'event-au-bondi-14',
+      spotId: 'spot-au-bondi-15',
+      title: 'Bondi Coastal Walk & Headland Rescue',
+      description:
+        'Clearing coastal bushland and sandstone steps along the Bondi south headland to prevent plastics from washing into the marine reserve.',
+      locationName: 'Bondi Beach, Sydney',
+      meetingPoint: 'South Bondi headland stairs beside Notts Ave lookout',
+      lat: -33.8915,
+      lng: 151.2767,
+      date: futureDate(7),
+      startTime: '07:30',
+      durationHours: 2,
+      organizer: 'Chloe Mitchell',
+      suppliesProvided: ['Heavy-Duty Bags', 'Work Gloves', 'First Aid Kit', 'Refreshments'],
+      maxVolunteers: 22,
+      volunteers: [
+        { id: 'v-41', name: 'Chloe Mitchell', joinedAt: iso(-8) },
+        { id: 'v-42', name: 'Liam Fraser', joinedAt: iso(-3) },
+      ],
+      comments: [],
+      bannerUrl: '/src/assets/images/spot_coastal_drift_1795254462455.jpg',
+      createdAt: iso(-8),
+    },
+    {
+      id: 'event-ke-westlands-15',
+      spotId: 'spot-ke-westlands-16',
+      title: 'Nairobi Westlands Stream & Trail Care',
+      description:
+        'Community effort to clear stormwater plastics from the stream culvert bordering Karura Forest and sort PET for local upcycling.',
+      locationName: 'Westlands, Nairobi',
+      meetingPoint: 'Limuru Road trailhead gate beside the pedestrian bridge',
+      lat: -1.2519,
+      lng: 36.8245,
+      date: futureDate(5),
+      startTime: '08:30',
+      durationHours: 2.5,
+      organizer: 'Amina Wanjiku',
+      suppliesProvided: ['Heavy-Duty Bags', 'Work Gloves', 'Litter Grabbers', 'Water Station'],
+      maxVolunteers: 20,
+      volunteers: [
+        { id: 'v-43', name: 'Amina Wanjiku', joinedAt: iso(-14) },
+        { id: 'v-44', name: 'Brian Ochieng', joinedAt: iso(-9) },
+        { id: 'v-45', name: 'Grace Muthoni', joinedAt: iso(-4) },
+      ],
+      comments: [],
+      bannerUrl: '/src/assets/images/spot_underpass_dumping_1795254462665.jpg',
+      createdAt: iso(-14),
     },
   ];
 
@@ -1394,13 +1631,65 @@ class ReporterAuthStore {
 
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const RLS_OWNERSHIP_FILE = path.join(DATA_DIR, 'rls_ownership.json');
+const RECYCLING_MARKET_FILE = path.join(DATA_DIR, 'recycling_market.json');
+const ARTICLES_FILE = path.join(DATA_DIR, 'articles.json');
 const SESSION_TOKEN_SECRET =
   process.env.SESSION_TOKEN_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+
+const VALID_ACCOUNT_TYPES: UserAccountType[] = [
+  'homeowner',
+  'recycling_business',
+  'community_member',
+];
+
+const VALID_RECYCLE_MATERIALS: RecycleMaterial[] = [
+  'PET Plastics',
+  'Aluminum Cans',
+  'Cardboard & Paper',
+  'Glass Bottles',
+  'Scrap Metal',
+  'E-Waste',
+];
+
+const VALID_NICHE_CATEGORIES: NicheCategoryId[] = [
+  'waste_generators',
+  'collectors',
+  'transporters_transfer',
+  'sorters_recyclers',
+  'buyers_end_markets',
+  'disposal_operators',
+];
+
+function normalizeAccountType(raw: unknown): UserAccountType {
+  if (typeof raw === 'string' && (VALID_ACCOUNT_TYPES as string[]).includes(raw)) {
+    return raw as UserAccountType;
+  }
+  return 'homeowner';
+}
+
+function normalizeNicheCategory(raw: unknown): NicheCategoryId | undefined {
+  if (typeof raw === 'string' && (VALID_NICHE_CATEGORIES as string[]).includes(raw)) {
+    return raw as NicheCategoryId;
+  }
+  return undefined;
+}
+
+function cleanShortField(raw: unknown, maxLen = 80): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim().slice(0, maxLen);
+  return trimmed || undefined;
+}
 
 interface StoredUser {
   id: string;
   email: string;
   displayName: string;
+  accountType?: UserAccountType;
+  country?: string;
+  stateProvince?: string;
+  suburb?: string;
+  nicheCategory?: NicheCategoryId;
+  nicheFocus?: string;
   passwordHash: string;
   createdAt: string;
 }
@@ -1410,6 +1699,12 @@ interface SessionTokenPayload {
   uid: string;
   email: string;
   displayName: string;
+  accountType?: UserAccountType;
+  country?: string;
+  stateProvince?: string;
+  suburb?: string;
+  nicheCategory?: NicheCategoryId;
+  nicheFocus?: string;
   exp: number;
 }
 
@@ -1428,6 +1723,12 @@ function signSessionToken(user: AuthUser): string {
     uid: user.id,
     email: user.email,
     displayName: user.displayName,
+    accountType: user.accountType,
+    country: user.country,
+    stateProvince: user.stateProvince,
+    suburb: user.suburb,
+    nicheCategory: user.nicheCategory,
+    nicheFocus: user.nicheFocus,
     exp: Date.now() + 24 * 3600_000,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -1476,8 +1777,33 @@ function verifySessionToken(token: string): SessionTokenPayload | null {
   }
 }
 
+class EmailAlreadyExistsError extends Error {
+  constructor(message = 'An account with this email already exists.') {
+    super(message);
+    this.name = 'EmailAlreadyExistsError';
+  }
+}
+
+interface UserProfileRow {
+  id: string;
+  email: string;
+  display_name: string;
+  account_type?: string | null;
+  country?: string | null;
+  state_province?: string | null;
+  suburb?: string | null;
+  niche_category?: string | null;
+  niche_focus?: string | null;
+}
+
 class UserAuthStore {
   private users: StoredUser[] = [];
+  private profileCache = new Map<string, AuthUser>();
+  private revokedSupabaseTokens = new Map<string, number>();
+  private supabaseUrl?: string;
+  private supabaseServiceKey?: string;
+  private supabaseAnonKey?: string;
+  private supabaseAdmin: SupabaseClient | null = null;
 
   constructor() {
     try {
@@ -1491,6 +1817,57 @@ class UserAuthStore {
     } catch {
       this.users = [];
     }
+
+    const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim();
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY)?.trim();
+    const adminKey = serviceRoleKey || anonKey;
+
+    if (supabaseUrl && adminKey) {
+      this.supabaseUrl = supabaseUrl;
+      this.supabaseServiceKey = serviceRoleKey;
+      this.supabaseAnonKey = anonKey;
+      this.supabaseAdmin = createClient(supabaseUrl, adminKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      });
+      console.log('Supabase Auth & user_profiles persistence enabled for user accounts.');
+    }
+  }
+
+  isSupabaseEnabled(): boolean {
+    return Boolean(this.supabaseAdmin);
+  }
+
+  private hashTokenForRevocation(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
+
+  private cleanupRevokedSupabaseTokens(): void {
+    const now = Date.now();
+    for (const [hash, expiresAt] of this.revokedSupabaseTokens.entries()) {
+      if (expiresAt < now) this.revokedSupabaseTokens.delete(hash);
+    }
+  }
+
+  private createEphemeralAuthClient(): SupabaseClient | null {
+    const key = this.supabaseAnonKey || this.supabaseServiceKey;
+    if (!this.supabaseUrl || !key) return null;
+    return createClient(this.supabaseUrl, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+  }
+
+  private createUserScopedClient(accessToken: string): SupabaseClient | null {
+    const key = this.supabaseAnonKey || this.supabaseServiceKey;
+    if (!this.supabaseUrl || !key || !accessToken) return null;
+    return createClient(this.supabaseUrl, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+    });
   }
 
   private persist(): void {
@@ -1509,40 +1886,730 @@ class UserAuthStore {
     return this.users.find((u) => u.email === normalized);
   }
 
-  findById(id: string): StoredUser | undefined {
-    return this.users.find((u) => u.id === id);
+  findById(id: string): AuthUser | undefined {
+    const cached = this.profileCache.get(id);
+    if (cached) return cached;
+    const local = this.users.find((u) => u.id === id);
+    return local ? this.toAuthUser(local) : undefined;
   }
 
-  register(email: string, password: string, displayName: string): AuthUser {
+  private toAuthUser(user: StoredUser): AuthUser {
+    return {
+      id: user.id,
+      email: user.email,
+      displayName: user.displayName,
+      accountType: normalizeAccountType(user.accountType),
+      country: user.country,
+      stateProvince: user.stateProvince,
+      suburb: user.suburb,
+      nicheCategory: normalizeNicheCategory(user.nicheCategory),
+      nicheFocus: user.nicheFocus,
+    };
+  }
+
+  private mapSupabaseUserToAuthUser(
+    sbUser: {
+      id: string;
+      email?: string | null;
+      user_metadata?: Record<string, unknown>;
+    },
+    profileRow?: UserProfileRow | null
+  ): AuthUser {
+    const meta = sbUser.user_metadata || {};
+    const email = (profileRow?.email || sbUser.email || '').trim().toLowerCase();
+    const rawDisplay =
+      profileRow?.display_name ??
+      meta.displayName ??
+      meta.display_name ??
+      (email ? email.split('@')[0] : 'Eco&Clean Member');
+    const displayName =
+      typeof rawDisplay === 'string' && rawDisplay.trim()
+        ? rawDisplay.trim().slice(0, 60)
+        : 'Eco&Clean Member';
+
+    return {
+      id: sbUser.id,
+      email,
+      displayName,
+      accountType: normalizeAccountType(
+        profileRow?.account_type ?? meta.accountType ?? meta.account_type
+      ),
+      country: cleanShortField(profileRow?.country ?? meta.country, 80),
+      stateProvince: cleanShortField(
+        profileRow?.state_province ?? meta.stateProvince ?? meta.state_province,
+        80
+      ),
+      suburb: cleanShortField(profileRow?.suburb ?? meta.suburb, 80),
+      nicheCategory: normalizeNicheCategory(
+        profileRow?.niche_category ?? meta.nicheCategory ?? meta.niche_category
+      ),
+      nicheFocus: cleanShortField(
+        profileRow?.niche_focus ?? meta.nicheFocus ?? meta.niche_focus,
+        100
+      ),
+    };
+  }
+
+  private async upsertSupabaseProfile(user: AuthUser, accessToken?: string): Promise<void> {
+    const dbClient =
+      this.supabaseServiceKey && this.supabaseAdmin
+        ? this.supabaseAdmin
+        : accessToken
+        ? this.createUserScopedClient(accessToken)
+        : this.supabaseAdmin;
+    if (!dbClient) return;
+
+    const fullRow = {
+      id: user.id,
+      email: user.email,
+      display_name: user.displayName,
+      account_type: user.accountType ?? 'homeowner',
+      country: user.country ?? null,
+      state_province: user.stateProvince ?? null,
+      suburb: user.suburb ?? null,
+      niche_category: user.nicheCategory ?? null,
+      niche_focus: user.nicheFocus ?? null,
+    };
+
+    const { error } = await dbClient
+      .from('user_profiles')
+      .upsert(fullRow, { onConflict: 'id' });
+
+    if (error) {
+      const msg = error.message.toLowerCase();
+      if (msg.includes('column') || msg.includes('schema cache') || error.code === '42703' || error.code === 'PGRST204') {
+        const { error: minimalError } = await dbClient
+          .from('user_profiles')
+          .upsert(
+            {
+              id: user.id,
+              email: user.email,
+              display_name: user.displayName,
+            },
+            { onConflict: 'id' }
+          );
+        if (minimalError) {
+          console.warn('Supabase user_profiles minimal upsert warning:', minimalError.message);
+        }
+      } else {
+        console.warn('Supabase user_profiles upsert warning:', error.message);
+      }
+    }
+  }
+
+  private async fetchSupabaseProfile(userId: string, accessToken?: string): Promise<UserProfileRow | null> {
+    const dbClient =
+      this.supabaseServiceKey && this.supabaseAdmin
+        ? this.supabaseAdmin
+        : accessToken
+        ? this.createUserScopedClient(accessToken)
+        : this.supabaseAdmin;
+    if (!dbClient) return null;
+    try {
+      const { data, error } = await dbClient
+        .from('user_profiles')
+        .select('*')
+        .eq('id', userId)
+        .maybeSingle();
+      if (error || !data) return null;
+      return data as UserProfileRow;
+    } catch {
+      return null;
+    }
+  }
+
+  private buildUserMetadata(user: {
+    displayName: string;
+    accountType: UserAccountType;
+    country?: string;
+    stateProvince?: string;
+    suburb?: string;
+    nicheCategory?: NicheCategoryId;
+    nicheFocus?: string;
+  }): Record<string, unknown> {
+    return {
+      display_name: user.displayName,
+      displayName: user.displayName,
+      account_type: user.accountType,
+      accountType: user.accountType,
+      country: user.country ?? null,
+      state_province: user.stateProvince ?? null,
+      stateProvince: user.stateProvince ?? null,
+      suburb: user.suburb ?? null,
+      niche_category: user.nicheCategory ?? null,
+      nicheCategory: user.nicheCategory ?? null,
+      niche_focus: user.nicheFocus ?? null,
+      nicheFocus: user.nicheFocus ?? null,
+    };
+  }
+
+  async register(
+    email: string,
+    password: string,
+    displayName: string,
+    accountType: UserAccountType = 'homeowner',
+    profile?: {
+      country?: string;
+      stateProvince?: string;
+      suburb?: string;
+      nicheCategory?: NicheCategoryId;
+      nicheFocus?: string;
+    }
+  ): Promise<{ user: AuthUser; accessToken: string }> {
     const normalizedEmail = email.trim().toLowerCase();
+    const cleanName = displayName.trim().slice(0, 60);
+    const resolvedType = normalizeAccountType(accountType);
+    const cleanCountry = cleanShortField(profile?.country, 80);
+    const cleanStateProvince = cleanShortField(profile?.stateProvince, 80);
+    const cleanSuburb = cleanShortField(profile?.suburb, 80);
+    const resolvedNicheCategory = normalizeNicheCategory(profile?.nicheCategory);
+    const cleanNicheFocus = cleanShortField(profile?.nicheFocus, 100);
+
+    if (this.supabaseAdmin) {
+      const userMetadata = this.buildUserMetadata({
+        displayName: cleanName,
+        accountType: resolvedType,
+        country: cleanCountry,
+        stateProvince: cleanStateProvince,
+        suburb: cleanSuburb,
+        nicheCategory: resolvedNicheCategory,
+        nicheFocus: cleanNicheFocus,
+      });
+
+      let createdSbUser: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null = null;
+      let accessToken: string | undefined;
+
+      if (this.supabaseServiceKey) {
+        const { data, error } = await this.supabaseAdmin.auth.admin.createUser({
+          email: normalizedEmail,
+          password,
+          email_confirm: true,
+          user_metadata: userMetadata,
+        });
+
+        if (error) {
+          const msg = error.message.toLowerCase();
+          if (
+            msg.includes('already') ||
+            msg.includes('exists') ||
+            error.status === 422 ||
+            error.status === 409 ||
+            error.code === 'email_exists'
+          ) {
+            throw new EmailAlreadyExistsError('An account with this email already exists. Sign in instead.');
+          }
+          throw new Error(`Supabase sign up failed: ${error.message}`);
+        }
+        createdSbUser = data.user;
+      } else {
+        const authClient = this.createEphemeralAuthClient();
+        if (!authClient) {
+          throw new Error('Supabase client is not configured.');
+        }
+        const { data, error } = await authClient.auth.signUp({
+          email: normalizedEmail,
+          password,
+          options: { data: userMetadata },
+        });
+        if (error) {
+          const msg = error.message.toLowerCase();
+          if (msg.includes('already') || msg.includes('exists')) {
+            throw new EmailAlreadyExistsError('An account with this email already exists. Sign in instead.');
+          }
+          throw new Error(`Supabase sign up failed: ${error.message}`);
+        }
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          throw new EmailAlreadyExistsError('An account with this email already exists. Sign in instead.');
+        }
+        createdSbUser = data.user;
+        accessToken = data.session?.access_token;
+      }
+
+      if (!createdSbUser) {
+        throw new Error('Unable to create account in Supabase.');
+      }
+
+      // Sign in via Supabase Auth to obtain and verify a live Supabase JWT access token
+      if (!accessToken) {
+        const verifyClient = this.createEphemeralAuthClient();
+        if (!verifyClient) {
+          throw new Error('Supabase Auth client is unavailable.');
+        }
+        const { data: loginData, error: loginError } = await verifyClient.auth.signInWithPassword({
+          email: normalizedEmail,
+          password,
+        });
+        if (loginError || !loginData?.user || !loginData.session?.access_token) {
+          throw new Error(
+            loginError?.message?.toLowerCase().includes('confirm')
+              ? 'Account created in Supabase, please verify your email before continuing.'
+              : 'Account could not be automatically signed in via Supabase Auth.'
+          );
+        }
+        accessToken = loginData.session.access_token;
+      }
+
+      const authUser: AuthUser = {
+        id: createdSbUser.id,
+        email: normalizedEmail,
+        displayName: cleanName,
+        accountType: resolvedType,
+        country: cleanCountry,
+        stateProvince: cleanStateProvince,
+        suburb: cleanSuburb,
+        nicheCategory: resolvedNicheCategory,
+        nicheFocus: cleanNicheFocus,
+      };
+
+      await this.upsertSupabaseProfile(authUser, accessToken);
+      this.profileCache.set(authUser.id, authUser);
+      return { user: authUser, accessToken };
+    }
+
     if (this.findByEmail(normalizedEmail)) {
-      throw new Error('An account with this email already exists.');
+      throw new EmailAlreadyExistsError('An account with this email already exists. Sign in instead.');
     }
     const user: StoredUser = {
       id: crypto.randomUUID(),
       email: normalizedEmail,
-      displayName: displayName.trim().slice(0, 60),
+      displayName: cleanName,
+      accountType: resolvedType,
+      country: cleanCountry,
+      stateProvince: cleanStateProvince,
+      suburb: cleanSuburb,
+      nicheCategory: resolvedNicheCategory,
+      nicheFocus: cleanNicheFocus,
       passwordHash: hashPasscode(password),
       createdAt: new Date().toISOString(),
     };
     this.users.push(user);
     this.persist();
+    const authUser = this.toAuthUser(user);
+    this.profileCache.set(authUser.id, authUser);
+    return { user: authUser, accessToken: signSessionToken(authUser) };
+  }
+
+  async updateAccountType(
+    userId: string,
+    accountType: UserAccountType,
+    fallbackUser?: AuthUser,
+    accessToken?: string
+  ): Promise<AuthUser | null> {
+    return this.updateProfile(userId, { accountType }, fallbackUser, accessToken);
+  }
+
+  async updateProfile(
+    userId: string,
+    patch: {
+      displayName?: string;
+      accountType?: UserAccountType;
+      country?: string;
+      stateProvince?: string;
+      suburb?: string;
+      nicheCategory?: NicheCategoryId;
+      nicheFocus?: string;
+    },
+    fallbackUser?: AuthUser,
+    accessToken?: string
+  ): Promise<AuthUser | null> {
+    const existing = this.profileCache.get(userId) || this.findById(userId) || fallbackUser;
+    if (!existing) return null;
+
+    const cleanDisplayName =
+      typeof patch.displayName === 'string' && patch.displayName.trim().length >= 2
+        ? patch.displayName.trim().slice(0, 60)
+        : existing.displayName;
+    const resolvedType = patch.accountType
+      ? normalizeAccountType(patch.accountType)
+      : normalizeAccountType(existing.accountType);
+    const nextCountry =
+      patch.country !== undefined ? cleanShortField(patch.country, 80) : existing.country;
+    const nextStateProvince =
+      patch.stateProvince !== undefined
+        ? cleanShortField(patch.stateProvince, 80)
+        : existing.stateProvince;
+    const nextSuburb =
+      patch.suburb !== undefined ? cleanShortField(patch.suburb, 80) : existing.suburb;
+    const nextNicheCategory =
+      patch.nicheCategory !== undefined
+        ? normalizeNicheCategory(patch.nicheCategory)
+        : normalizeNicheCategory(existing.nicheCategory);
+    const nextNicheFocus =
+      patch.nicheFocus !== undefined
+        ? cleanShortField(patch.nicheFocus, 100)
+        : existing.nicheFocus;
+
+    const nextUser: AuthUser = {
+      ...existing,
+      displayName: cleanDisplayName,
+      accountType: resolvedType,
+      country: nextCountry,
+      stateProvince: nextStateProvince,
+      suburb: nextSuburb,
+      nicheCategory: nextNicheCategory,
+      nicheFocus: nextNicheFocus,
+    };
+
+    if (this.supabaseAdmin) {
+      const mergedMeta = this.buildUserMetadata({
+        displayName: nextUser.displayName,
+        accountType: nextUser.accountType,
+        country: nextUser.country,
+        stateProvince: nextUser.stateProvince,
+        suburb: nextUser.suburb,
+        nicheCategory: nextUser.nicheCategory,
+        nicheFocus: nextUser.nicheFocus,
+      });
+
+      let updatedSbUser: {
+        id: string;
+        email?: string | null;
+        user_metadata?: Record<string, unknown>;
+      } | null = null;
+
+      if (this.supabaseServiceKey) {
+        const { data } = await this.supabaseAdmin.auth.admin.updateUserById(userId, {
+          user_metadata: mergedMeta,
+        });
+        updatedSbUser = data?.user ?? null;
+      } else if (accessToken) {
+        const userClient = this.createUserScopedClient(accessToken);
+        if (userClient) {
+          const { data } = await userClient.auth.updateUser({
+            data: mergedMeta,
+          });
+          updatedSbUser = data?.user ?? null;
+        }
+      }
+
+      await this.upsertSupabaseProfile(nextUser, accessToken);
+
+      const syncedUser = updatedSbUser
+        ? this.mapSupabaseUserToAuthUser(
+            updatedSbUser,
+            await this.fetchSupabaseProfile(userId, accessToken)
+          )
+        : nextUser;
+
+      this.profileCache.set(userId, syncedUser);
+      return syncedUser;
+    }
+
+    const localUser = this.users.find((u) => u.id === userId);
+    if (localUser) {
+      localUser.displayName = nextUser.displayName;
+      localUser.accountType = nextUser.accountType;
+      localUser.country = nextUser.country;
+      localUser.stateProvince = nextUser.stateProvince;
+      localUser.suburb = nextUser.suburb;
+      localUser.nicheCategory = nextUser.nicheCategory;
+      localUser.nicheFocus = nextUser.nicheFocus;
+      this.persist();
+    }
+    this.profileCache.set(userId, nextUser);
+    return nextUser;
+  }
+
+  async verifyCredentials(
+    email: string,
+    password: string
+  ): Promise<{ user: AuthUser; accessToken: string } | null> {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (this.supabaseAdmin) {
+      const authClient = this.createEphemeralAuthClient();
+      if (!authClient) return null;
+      const { data, error } = await authClient.auth.signInWithPassword({
+        email: normalizedEmail,
+        password,
+      });
+
+      if (error || !data.user || !data.session?.access_token) {
+        return null;
+      }
+
+      const profileRow = await this.fetchSupabaseProfile(data.user.id, data.session.access_token);
+      const authUser = this.mapSupabaseUserToAuthUser(data.user, profileRow);
+      this.profileCache.set(authUser.id, authUser);
+      return { user: authUser, accessToken: data.session.access_token };
+    }
+
+    const user = this.findByEmail(normalizedEmail);
+    if (!user) return null;
+    if (!verifyPasscode(password, user.passwordHash)) return null;
+    const authUser = this.toAuthUser(user);
+    this.profileCache.set(authUser.id, authUser);
+    return { user: authUser, accessToken: signSessionToken(authUser) };
+  }
+
+  async verifySupabaseAccessToken(accessToken: string): Promise<AuthUser | null> {
+    if (!this.supabaseAdmin || !accessToken) return null;
+    this.cleanupRevokedSupabaseTokens();
+    const tokenHash = this.hashTokenForRevocation(accessToken);
+    if (this.revokedSupabaseTokens.has(tokenHash)) {
+      return null;
+    }
+
+    try {
+      const { data, error } = await this.supabaseAdmin.auth.getUser(accessToken);
+      if (error || !data.user) {
+        return null;
+      }
+      const profileRow = await this.fetchSupabaseProfile(data.user.id, accessToken);
+      const authUser = this.mapSupabaseUserToAuthUser(data.user, profileRow);
+      this.profileCache.set(authUser.id, authUser);
+      return authUser;
+    } catch {
+      return null;
+    }
+  }
+
+  async logoutSupabase(accessToken: string): Promise<void> {
+    if (!accessToken) return;
+    this.cleanupRevokedSupabaseTokens();
+    this.revokedSupabaseTokens.set(
+      this.hashTokenForRevocation(accessToken),
+      Date.now() + 24 * 3600_000
+    );
+
+    if (this.supabaseAdmin && this.supabaseServiceKey) {
+      try {
+        await this.supabaseAdmin.auth.admin.signOut(accessToken, 'global');
+      } catch {
+        // Ignore transient sign-out error; token is already revoked locally
+      }
+    } else if (this.supabaseAdmin) {
+      try {
+        const userClient = this.createUserScopedClient(accessToken);
+        await userClient?.auth.signOut();
+      } catch {
+        // Ignore transient sign-out error
+      }
+    }
+  }
+
+  private mergeWithActiveDefaults(
+    current: AuthUser,
+    defaults: {
+      displayName: string;
+      accountType: UserAccountType;
+      country: string;
+      stateProvince: string;
+      suburb: string;
+      nicheCategory: NicheCategoryId;
+      nicheFocus: string;
+    }
+  ): { nextUser: AuthUser; changed: boolean } {
+    const emailPrefix = current.email.split('@')[0]?.toLowerCase() || '';
+    const hasCustomDisplayName =
+      typeof current.displayName === 'string' &&
+      current.displayName.trim().length >= 2 &&
+      current.displayName.trim().toLowerCase() !== emailPrefix &&
+      current.displayName.trim().toLowerCase() !== 'eco&clean member';
+
+    const nextDisplayName = hasCustomDisplayName
+      ? current.displayName.trim().slice(0, 60)
+      : defaults.displayName;
+    const nextCountry = current.country?.trim() ? current.country.trim() : defaults.country;
+    const nextStateProvince = current.stateProvince?.trim()
+      ? current.stateProvince.trim()
+      : defaults.stateProvince;
+    const nextSuburb = current.suburb?.trim() ? current.suburb.trim() : defaults.suburb;
+    const nextNicheFocus = current.nicheFocus?.trim()
+      ? current.nicheFocus.trim()
+      : defaults.nicheFocus;
+    const nextAccountType = current.accountType || defaults.accountType;
+    const nextNicheCategory = current.nicheCategory || defaults.nicheCategory;
+
+    const changed =
+      nextDisplayName !== current.displayName ||
+      nextCountry !== (current.country || '') ||
+      nextStateProvince !== (current.stateProvince || '') ||
+      nextSuburb !== (current.suburb || '') ||
+      nextNicheFocus !== (current.nicheFocus || '') ||
+      nextAccountType !== current.accountType ||
+      nextNicheCategory !== current.nicheCategory;
+
     return {
-      id: user.id,
-      email: user.email,
-      displayName: user.displayName,
+      nextUser: {
+        ...current,
+        displayName: nextDisplayName,
+        accountType: nextAccountType,
+        country: nextCountry,
+        stateProvince: nextStateProvince,
+        suburb: nextSuburb,
+        nicheCategory: nextNicheCategory,
+        nicheFocus: nextNicheFocus,
+      },
+      changed,
     };
   }
 
-  verifyCredentials(email: string, password: string): AuthUser | null {
-    const user = this.findByEmail(email);
-    if (!user) return null;
-    if (!verifyPasscode(password, user.passwordHash)) return null;
-    return {
-      id: user.id,
-      email: user.email,
-      displayName: user.displayName,
-    };
+  private async findSupabaseUserByEmail(email: string): Promise<{
+    id: string;
+    email?: string | null;
+    email_confirmed_at?: string | null;
+    user_metadata?: Record<string, unknown>;
+  } | null> {
+    if (!this.supabaseAdmin || !this.supabaseServiceKey) return null;
+    const normalized = email.trim().toLowerCase();
+    try {
+      for (let page = 1; page <= 10; page += 1) {
+        const { data, error } = await this.supabaseAdmin.auth.admin.listUsers({
+          page,
+          perPage: 200,
+        });
+        if (error || !data?.users?.length) break;
+        const match = data.users.find(
+          (u) => typeof u.email === 'string' && u.email.trim().toLowerCase() === normalized
+        );
+        if (match) return match;
+        if (data.users.length < 200) break;
+      }
+    } catch (err) {
+      console.warn('Unable to lookup Supabase user by email:', err);
+    }
+    return null;
+  }
+
+  async ensureTargetMemberActive(
+    email: string,
+    defaults: {
+      displayName: string;
+      accountType: UserAccountType;
+      country: string;
+      stateProvince: string;
+      suburb: string;
+      nicheCategory: NicheCategoryId;
+      nicheFocus: string;
+    },
+    bootstrapPassword?: string
+  ): Promise<AuthUser | null> {
+    const normalized = email.trim().toLowerCase();
+
+    if (this.supabaseAdmin) {
+      const existingSb = await this.findSupabaseUserByEmail(normalized);
+      if (existingSb) {
+        const profileRow = await this.fetchSupabaseProfile(existingSb.id);
+        const mapped = this.mapSupabaseUserToAuthUser(existingSb, profileRow);
+        const { nextUser, changed } = this.mergeWithActiveDefaults(mapped, defaults);
+        const needsEmailConfirm = !existingSb.email_confirmed_at;
+
+        if (this.supabaseServiceKey && (needsEmailConfirm || changed)) {
+          await this.supabaseAdmin.auth.admin.updateUserById(existingSb.id, {
+            email_confirm: true,
+            user_metadata: this.buildUserMetadata({
+              displayName: nextUser.displayName,
+              accountType: nextUser.accountType,
+              country: nextUser.country,
+              stateProvince: nextUser.stateProvince,
+              suburb: nextUser.suburb,
+              nicheCategory: nextUser.nicheCategory,
+              nicheFocus: nextUser.nicheFocus,
+            }),
+          });
+        }
+
+        if (changed || !profileRow) {
+          await this.upsertSupabaseProfile(nextUser);
+        }
+        this.profileCache.set(nextUser.id, nextUser);
+        return nextUser;
+      }
+
+      if (bootstrapPassword && bootstrapPassword.trim().length >= 6) {
+        try {
+          const { user } = await this.register(
+            normalized,
+            bootstrapPassword.trim(),
+            defaults.displayName,
+            defaults.accountType,
+            defaults
+          );
+          return user;
+        } catch (err) {
+          if (!(err instanceof EmailAlreadyExistsError)) {
+            console.warn(`Bootstrap registration skipped for ${normalized}:`, err);
+          }
+        }
+      }
+      return null;
+    }
+
+    const existingLocal = this.findByEmail(normalized);
+    if (existingLocal) {
+      const mapped = this.toAuthUser(existingLocal);
+      const { nextUser, changed } = this.mergeWithActiveDefaults(mapped, defaults);
+      if (changed) {
+        existingLocal.displayName = nextUser.displayName;
+        existingLocal.accountType = nextUser.accountType;
+        existingLocal.country = nextUser.country;
+        existingLocal.stateProvince = nextUser.stateProvince;
+        existingLocal.suburb = nextUser.suburb;
+        existingLocal.nicheCategory = nextUser.nicheCategory;
+        existingLocal.nicheFocus = nextUser.nicheFocus;
+        this.persist();
+      }
+      this.profileCache.set(nextUser.id, nextUser);
+      return nextUser;
+    }
+
+    if (bootstrapPassword && bootstrapPassword.trim().length >= 6) {
+      const { user } = await this.register(
+        normalized,
+        bootstrapPassword.trim(),
+        defaults.displayName,
+        defaults.accountType,
+        defaults
+      );
+      return user;
+    }
+
+    return null;
+  }
+
+  async ensureSupabaseEmailConfirmed(email: string): Promise<void> {
+    if (!this.supabaseAdmin || !this.supabaseServiceKey) return;
+    const sbUser = await this.findSupabaseUserByEmail(email);
+    if (sbUser && !sbUser.email_confirmed_at) {
+      await this.supabaseAdmin.auth.admin.updateUserById(sbUser.id, {
+        email_confirm: true,
+      });
+    }
+  }
+
+  async hydrateActiveMemberProfile(
+    authUser: AuthUser,
+    defaults: {
+      displayName: string;
+      accountType: UserAccountType;
+      country: string;
+      stateProvince: string;
+      suburb: string;
+      nicheCategory: NicheCategoryId;
+      nicheFocus: string;
+    },
+    accessToken?: string
+  ): Promise<AuthUser> {
+    const { nextUser, changed } = this.mergeWithActiveDefaults(authUser, defaults);
+    if (!changed) {
+      return authUser;
+    }
+    const updated = await this.updateProfile(
+      authUser.id,
+      {
+        displayName: nextUser.displayName,
+        accountType: nextUser.accountType,
+        country: nextUser.country,
+        stateProvince: nextUser.stateProvince,
+        suburb: nextUser.suburb,
+        nicheCategory: nextUser.nicheCategory,
+        nicheFocus: nextUser.nicheFocus,
+      },
+      nextUser,
+      accessToken
+    );
+    return updated || nextUser;
   }
 }
 
@@ -1630,12 +2697,17 @@ class RlsOwnershipStore {
   }
 }
 
-function getAuthenticatedUser(
+async function getAuthenticatedUser(
   req: express.Request,
   userStore: UserAuthStore
-): AuthUser | null {
+): Promise<AuthUser | null> {
   const token = extractBearerToken(req);
   if (!token) return null;
+
+  if (userStore.isSupabaseEnabled()) {
+    return await userStore.verifySupabaseAccessToken(token);
+  }
+
   const payload = verifySessionToken(token);
   if (!payload) return null;
   const stored = userStore.findById(payload.uid);
@@ -1644,12 +2716,907 @@ function getAuthenticatedUser(
       id: stored.id,
       email: stored.email,
       displayName: stored.displayName,
+      accountType: normalizeAccountType(stored.accountType),
+      country: stored.country,
+      stateProvince: stored.stateProvince,
+      suburb: stored.suburb,
+      nicheCategory: normalizeNicheCategory(stored.nicheCategory),
+      nicheFocus: stored.nicheFocus,
     };
   }
   return {
     id: payload.uid,
     email: payload.email,
     displayName: payload.displayName,
+    accountType: normalizeAccountType(payload.accountType),
+    country: payload.country,
+    stateProvince: payload.stateProvince,
+    suburb: payload.suburb,
+    nicheCategory: normalizeNicheCategory(payload.nicheCategory),
+    nicheFocus: payload.nicheFocus,
+  };
+}
+
+interface RecyclingMarketState {
+  companies: RecyclingCompany[];
+  listings: RecyclableListing[];
+}
+
+function createInitialRecyclingMarketSeed(): RecyclingMarketState {
+  const now = Date.now();
+  const iso = (offsetHours: number) => new Date(now + offsetHours * 3600_000).toISOString();
+
+  const companies: RecyclingCompany[] = [
+    {
+      id: 'comp-jhb-valhalla-01',
+      name: 'Valhalla Circular Recovery Hub',
+      description:
+        'Commercial buy-back depot & doorstep fleet buying sorted PET plastics, aluminum beverage cans, and bundled cardboard from Johannesburg homeowners.',
+      address: '44 Albertina Sisulu Rd, Industria West, Johannesburg, South Africa',
+      neighborhood: 'Industria West, Johannesburg',
+      lat: -26.1972,
+      lng: 27.9718,
+      pickupAvailable: true,
+      dropoffAvailable: true,
+      minPickupKg: 15,
+      operatingHours: 'Mon–Sat · 07:30 – 17:00',
+      contactPhone: '+27 11 490 2840',
+      currency: 'ZAR',
+      rates: [
+        { material: 'PET Plastics', pricePerKg: 5.5, minKg: 5 },
+        { material: 'Aluminum Cans', pricePerKg: 21.0, minKg: 2 },
+        { material: 'Cardboard & Paper', pricePerKg: 2.4, minKg: 10 },
+        { material: 'Glass Bottles', pricePerKg: 1.6, minKg: 10 },
+      ],
+      bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      createdAt: iso(-240),
+    },
+    {
+      id: 'comp-pta-highveld-02',
+      name: 'Highveld Metals & Paper Buy-Back',
+      description:
+        'Fast scale weigh-and-pay center serving Pretoria households and community cleanups with scheduled van pickups for bulk loads.',
+      address: '188 Van der Hoff Rd, Hermanstad, Pretoria, South Africa',
+      neighborhood: 'Hermanstad, Pretoria',
+      lat: -25.7364,
+      lng: 28.1462,
+      pickupAvailable: true,
+      dropoffAvailable: true,
+      minPickupKg: 20,
+      operatingHours: 'Mon–Fri · 08:00 – 16:30',
+      contactPhone: '+27 12 379 4410',
+      currency: 'ZAR',
+      rates: [
+        { material: 'Scrap Metal', pricePerKg: 18.5, minKg: 5 },
+        { material: 'Aluminum Cans', pricePerKg: 20.5, minKg: 3 },
+        { material: 'E-Waste', pricePerKg: 26.0, minKg: 2 },
+        { material: 'Cardboard & Paper', pricePerKg: 2.2, minKg: 15 },
+      ],
+      bannerUrl: '/src/assets/images/recycle_metal_ewaste_1796477925249.jpg',
+      createdAt: iso(-200),
+    },
+    {
+      id: 'comp-cpt-peninsula-03',
+      name: 'Cape Peninsula Materials Depot',
+      description:
+        'Clean coastal recycling partner offering instant mobile payout at weigh-in for sorted bottles, cardboard, and metals.',
+      address: '14 Gunners Circle, Epping, Cape Town, South Africa',
+      neighborhood: 'Epping, Cape Town',
+      lat: -33.9278,
+      lng: 18.5453,
+      pickupAvailable: true,
+      dropoffAvailable: true,
+      minPickupKg: 12,
+      operatingHours: 'Mon–Sat · 08:00 – 16:30',
+      contactPhone: '+27 21 534 1190',
+      currency: 'ZAR',
+      rates: [
+        { material: 'PET Plastics', pricePerKg: 5.8, minKg: 5 },
+        { material: 'Glass Bottles', pricePerKg: 1.9, minKg: 10 },
+        { material: 'Aluminum Cans', pricePerKg: 22.0, minKg: 2 },
+      ],
+      bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      createdAt: iso(-180),
+    },
+    {
+      id: 'comp-uk-camden-04',
+      name: 'Camden GreenLoop Materials Co.',
+      description:
+        'Urban buy-back depot and cargo-bike residential pickup for sorted aluminum, clean cardboard, and small household e-waste across North London.',
+      address: '32 Regis Rd, Kentish Town, London, United Kingdom',
+      neighborhood: 'Kentish Town, London',
+      lat: 51.5476,
+      lng: -0.1449,
+      pickupAvailable: true,
+      dropoffAvailable: true,
+      minPickupKg: 10,
+      operatingHours: 'Tue–Sun · 08:30 – 18:00',
+      contactPhone: '+44 20 7946 0821',
+      currency: 'GBP',
+      rates: [
+        { material: 'Aluminum Cans', pricePerKg: 1.25, minKg: 2 },
+        { material: 'PET Plastics', pricePerKg: 0.42, minKg: 5 },
+        { material: 'Cardboard & Paper', pricePerKg: 0.18, minKg: 10 },
+        { material: 'E-Waste', pricePerKg: 2.1, minKg: 2 },
+      ],
+      bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      createdAt: iso(-150),
+    },
+    {
+      id: 'comp-us-sf-05',
+      name: 'Bay Circular Metals & PET',
+      description:
+        'CRV-certified buy-back yard and neighborhood box truck collection buying sorted homeowner plastics, cans, and scrap electronics.',
+      address: '900 Rankin St, Bayview, San Francisco, United States',
+      neighborhood: 'Bayview, San Francisco',
+      lat: 37.7453,
+      lng: -122.3879,
+      pickupAvailable: true,
+      dropoffAvailable: true,
+      minPickupKg: 12,
+      operatingHours: 'Mon–Sat · 08:00 – 17:30',
+      contactPhone: '+1 415 555 0194',
+      currency: 'USD',
+      rates: [
+        { material: 'Aluminum Cans', pricePerKg: 1.65, minKg: 2 },
+        { material: 'PET Plastics', pricePerKg: 0.65, minKg: 4 },
+        { material: 'Scrap Metal', pricePerKg: 1.15, minKg: 8 },
+        { material: 'E-Waste', pricePerKg: 2.4, minKg: 2 },
+      ],
+      bannerUrl: '/src/assets/images/recycle_metal_ewaste_1796477925249.jpg',
+      createdAt: iso(-130),
+    },
+    {
+      id: 'comp-ke-nairobi-06',
+      name: 'Westlands Upcycle Buy-Back',
+      description:
+        'Community-focused recycling enterprise paying households and youth collectors same-day mobile money for clean sorted PET and cardboard.',
+      address: 'Mpaka Rd Yard 12, Westlands, Nairobi, Kenya',
+      neighborhood: 'Westlands, Nairobi',
+      lat: -1.2642,
+      lng: 36.8035,
+      pickupAvailable: true,
+      dropoffAvailable: true,
+      minPickupKg: 10,
+      operatingHours: 'Mon–Sat · 08:00 – 17:00',
+      contactPhone: '+254 20 555 0138',
+      currency: 'USD',
+      rates: [
+        { material: 'PET Plastics', pricePerKg: 0.38, minKg: 5 },
+        { material: 'Cardboard & Paper', pricePerKg: 0.16, minKg: 10 },
+        { material: 'Aluminum Cans', pricePerKg: 1.1, minKg: 2 },
+      ],
+      bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      createdAt: iso(-115),
+    },
+  ];
+
+  const listings: RecyclableListing[] = [
+    {
+      id: 'lot-jhb-emmarentia-01',
+      title: '24 kg Rinsed Clear PET Bottles & Crushed Cans',
+      description:
+        'Three full woven sacks of rinsed clear PET bottles and separated aluminum soda cans stored dry on our covered porch.',
+      material: 'PET Plastics',
+      weightKg: 24,
+      askingPricePerKg: 5.5,
+      currency: 'ZAR',
+      pickupPreference: 'pickup_requested',
+      address: '18 Komatie Rd, Emmarentia, Johannesburg, South Africa',
+      neighborhood: 'Emmarentia, Johannesburg',
+      lat: -26.1561,
+      lng: 28.0052,
+      photoUrl: '/src/assets/images/home_sorted_plastics_1796477925798.jpg',
+      sellerName: 'Thabo Mokoena',
+      targetCompanyId: 'comp-jhb-valhalla-01',
+      targetCompanyName: 'Valhalla Circular Recovery Hub',
+      status: 'available',
+      offers: [
+        {
+          id: 'off-seed-01',
+          companyId: 'comp-jhb-valhalla-01',
+          companyName: 'Valhalla Circular Recovery Hub',
+          pricePerKg: 5.5,
+          totalOfferAmount: 132,
+          currency: 'ZAR',
+          pickupWindow: 'Tomorrow 09:00 – 11:30',
+          message: 'Our Emmarentia truck passes Komatie Rd tomorrow morning and can weigh on-site.',
+          status: 'pending',
+          createdAt: iso(-6),
+        },
+      ],
+      createdAt: iso(-18),
+    },
+    {
+      id: 'lot-pta-brooklyn-02',
+      title: '38 kg Flattened Corrugated Boxes & Office Paper',
+      description:
+        'Dry moving boxes flattened and tied with twine alongside clean sorted newspapers and white printer paper.',
+      material: 'Cardboard & Paper',
+      weightKg: 38,
+      askingPricePerKg: 2.3,
+      currency: 'ZAR',
+      pickupPreference: 'either',
+      address: '112 Murray St, Brooklyn, Pretoria, South Africa',
+      neighborhood: 'Brooklyn, Pretoria',
+      lat: -25.7688,
+      lng: 28.2341,
+      photoUrl: '/src/assets/images/home_cardboard_paper_1796477925708.jpg',
+      sellerName: 'Annelize van der Merwe',
+      status: 'available',
+      offers: [],
+      createdAt: iso(-12),
+    },
+    {
+      id: 'lot-uk-camden-03',
+      title: '16 kg Sorted Aluminum Beverage Cans',
+      description:
+        'Clean crushed drink cans collected from a residential block recycling drive, bagged and ready for kerbside pickup.',
+      material: 'Aluminum Cans',
+      weightKg: 16,
+      askingPricePerKg: 1.25,
+      currency: 'GBP',
+      pickupPreference: 'pickup_requested',
+      address: '45 Gloucester Ave, Camden Town, London, United Kingdom',
+      neighborhood: 'Camden Town, London',
+      lat: 51.5401,
+      lng: -0.1495,
+      photoUrl: '/src/assets/images/home_sorted_plastics_1796477925798.jpg',
+      sellerName: 'Oliver Bennett',
+      targetCompanyId: 'comp-uk-camden-04',
+      targetCompanyName: 'Camden GreenLoop Materials Co.',
+      status: 'available',
+      offers: [],
+      createdAt: iso(-9),
+    },
+    {
+      id: 'lot-us-sf-04',
+      title: '28 kg Household Copper Wire, Aluminum & Small E-Waste',
+      description:
+        'Garage cleanout batch with sorted insulated copper cords, old routers, and clean aluminum shelving frames.',
+      material: 'E-Waste',
+      weightKg: 28,
+      askingPricePerKg: 2.25,
+      currency: 'USD',
+      pickupPreference: 'can_drop_off',
+      address: '2140 Evans Ave, San Francisco, United States',
+      neighborhood: 'Bayview, San Francisco',
+      lat: 37.7468,
+      lng: -122.3932,
+      photoUrl: '/src/assets/images/recycle_metal_ewaste_1796477925249.jpg',
+      sellerName: 'Maya Lin',
+      status: 'available',
+      offers: [],
+      createdAt: iso(-5),
+    },
+  ];
+
+  return { companies, listings };
+}
+
+class RecyclingMarketStore {
+  private state: RecyclingMarketState;
+
+  constructor() {
+    this.state = this.loadFromDisk();
+  }
+
+  private loadFromDisk(): RecyclingMarketState {
+    const seed = createInitialRecyclingMarketSeed();
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      if (fs.existsSync(RECYCLING_MARKET_FILE)) {
+        const raw = fs.readFileSync(RECYCLING_MARKET_FILE, 'utf8');
+        const parsed = JSON.parse(raw) as Partial<RecyclingMarketState>;
+        if (Array.isArray(parsed.companies) && Array.isArray(parsed.listings)) {
+          const existingCompanyIds = new Set(parsed.companies.map((c) => c.id));
+          const existingListingIds = new Set(parsed.listings.map((l) => l.id));
+          const missingCompanies = seed.companies.filter((c) => !existingCompanyIds.has(c.id));
+          const missingListings = seed.listings.filter((l) => !existingListingIds.has(l.id));
+          if (missingCompanies.length > 0 || missingListings.length > 0) {
+            const merged = {
+              companies: [...parsed.companies, ...missingCompanies],
+              listings: [...parsed.listings, ...missingListings],
+            };
+            this.saveToDisk(merged);
+            return merged;
+          }
+          return {
+            companies: parsed.companies,
+            listings: parsed.listings,
+          };
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load recycling market store, re-seeding:', err);
+    }
+    this.saveToDisk(seed);
+    return seed;
+  }
+
+  private saveToDisk(nextState: RecyclingMarketState): void {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(RECYCLING_MARKET_FILE, JSON.stringify(nextState, null, 2), 'utf8');
+    } catch (err) {
+      console.error('Failed to persist recycling market store:', err);
+    }
+  }
+
+  getCompanies(): RecyclingCompany[] {
+    return [...this.state.companies].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
+  getCompanyById(id: string): RecyclingCompany | undefined {
+    return this.state.companies.find((c) => c.id === id);
+  }
+
+  createCompany(company: RecyclingCompany): RecyclingCompany {
+    this.state.companies.unshift(company);
+    this.saveToDisk(this.state);
+    return company;
+  }
+
+  updateCompany(
+    id: string,
+    patch: Partial<
+      Pick<
+        RecyclingCompany,
+        | 'description'
+        | 'pickupAvailable'
+        | 'dropoffAvailable'
+        | 'minPickupKg'
+        | 'operatingHours'
+        | 'contactPhone'
+        | 'currency'
+        | 'rates'
+      >
+    >
+  ): RecyclingCompany | null {
+    const idx = this.state.companies.findIndex((c) => c.id === id);
+    if (idx === -1) return null;
+    const updated: RecyclingCompany = { ...this.state.companies[idx], ...patch };
+    this.state.companies[idx] = updated;
+    this.saveToDisk(this.state);
+    return updated;
+  }
+
+  deleteCompany(id: string): boolean {
+    const idx = this.state.companies.findIndex((c) => c.id === id);
+    if (idx === -1) return false;
+    this.state.companies.splice(idx, 1);
+    this.saveToDisk(this.state);
+    return true;
+  }
+
+  getListings(): RecyclableListing[] {
+    return [...this.state.listings].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
+  getListingById(id: string): RecyclableListing | undefined {
+    return this.state.listings.find((l) => l.id === id);
+  }
+
+  createListing(listing: RecyclableListing): RecyclableListing {
+    this.state.listings.unshift(listing);
+    this.saveToDisk(this.state);
+    return listing;
+  }
+
+  addOffer(listingId: string, offer: RecyclableOffer): RecyclableListing | null {
+    const idx = this.state.listings.findIndex((l) => l.id === listingId);
+    if (idx === -1) return null;
+    const current = this.state.listings[idx];
+    const updated: RecyclableListing = {
+      ...current,
+      offers: [offer, ...current.offers],
+    };
+    this.state.listings[idx] = updated;
+    this.saveToDisk(this.state);
+    return updated;
+  }
+
+  acceptOffer(listingId: string, offerId: string): RecyclableListing | null {
+    const idx = this.state.listings.findIndex((l) => l.id === listingId);
+    if (idx === -1) return null;
+    const current = this.state.listings[idx];
+    const target = current.offers.find((o) => o.id === offerId);
+    if (!target) return null;
+    const updated: RecyclableListing = {
+      ...current,
+      status: 'offer_accepted',
+      acceptedOfferId: offerId,
+      offers: current.offers.map((o) => ({
+        ...o,
+        status: o.id === offerId ? 'accepted' : 'declined',
+      })),
+    };
+    this.state.listings[idx] = updated;
+    this.saveToDisk(this.state);
+    return updated;
+  }
+
+  markListingCollected(listingId: string): RecyclableListing | null {
+    const idx = this.state.listings.findIndex((l) => l.id === listingId);
+    if (idx === -1) return null;
+    const updated: RecyclableListing = {
+      ...this.state.listings[idx],
+      status: 'collected_paid',
+      collectedAt: new Date().toISOString(),
+    };
+    this.state.listings[idx] = updated;
+    this.saveToDisk(this.state);
+    return updated;
+  }
+
+  deleteListing(id: string): boolean {
+    const idx = this.state.listings.findIndex((l) => l.id === id);
+    if (idx === -1) return false;
+    this.state.listings.splice(idx, 1);
+    this.saveToDisk(this.state);
+    return true;
+  }
+
+  upsertSeedCompany(company: RecyclingCompany): void {
+    const idx = this.state.companies.findIndex((c) => c.id === company.id);
+    if (idx === -1) {
+      this.state.companies.unshift(company);
+      this.saveToDisk(this.state);
+    } else if (company.ownerId && this.state.companies[idx].ownerId !== company.ownerId) {
+      this.state.companies[idx] = {
+        ...this.state.companies[idx],
+        ownerId: company.ownerId,
+      };
+      this.saveToDisk(this.state);
+    }
+  }
+
+  upsertSeedListing(listing: RecyclableListing): void {
+    const idx = this.state.listings.findIndex((l) => l.id === listing.id);
+    if (idx === -1) {
+      this.state.listings.unshift(listing);
+      this.saveToDisk(this.state);
+    } else if (listing.ownerId && this.state.listings[idx].ownerId !== listing.ownerId) {
+      this.state.listings[idx] = {
+        ...this.state.listings[idx],
+        ownerId: listing.ownerId,
+        sellerName: listing.sellerName,
+      };
+      this.saveToDisk(this.state);
+    }
+  }
+}
+
+const ARTICLE_TOPIC_LABELS: Record<ArticleTopic, string> = {
+  homeowners: 'Homeowners',
+  recycling_business: 'Recycling Co.',
+  community: 'Community Hosts',
+};
+
+function normalizeArticleTopic(raw: unknown): ArticleTopic {
+  if (raw === 'homeowners' || raw === 'recycling_business' || raw === 'community') {
+    return raw;
+  }
+  return 'community';
+}
+
+function estimateReadTimeMinutes(body: string, summary: string): number {
+  const words = `${summary} ${body}`.trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(2, Math.min(25, Math.ceil(words / 180)));
+}
+
+interface ArticleRow {
+  id: string;
+  owner_id: string | null;
+  author_name: string;
+  title: string;
+  summary: string;
+  topic: ArticleTopic;
+  topic_label: string;
+  read_time_minutes: number;
+  cover_url: string;
+  body: string;
+  key_takeaways: string[] | null;
+  published_at: string;
+}
+
+function articleToRow(article: CommunityArticle): ArticleRow {
+  return {
+    id: article.id,
+    owner_id: article.ownerId ?? null,
+    author_name: article.authorName,
+    title: article.title,
+    summary: article.summary,
+    topic: article.topic,
+    topic_label: article.topicLabel,
+    read_time_minutes: article.readTimeMinutes,
+    cover_url: article.coverUrl,
+    body: article.body,
+    key_takeaways: article.keyTakeaways,
+    published_at: article.publishedAt,
+  };
+}
+
+function rowToArticle(row: ArticleRow): CommunityArticle {
+  const topic = normalizeArticleTopic(row.topic);
+  return {
+    id: row.id,
+    ownerId: row.owner_id ?? undefined,
+    authorName: row.author_name || 'Community Author',
+    title: row.title,
+    summary: row.summary,
+    topic,
+    topicLabel: row.topic_label || ARTICLE_TOPIC_LABELS[topic],
+    readTimeMinutes: Number(row.read_time_minutes) || 4,
+    coverUrl: row.cover_url || '/src/assets/images/course_home_sorting_1796492325227.jpg',
+    body: row.body,
+    keyTakeaways: Array.isArray(row.key_takeaways) ? row.key_takeaways : [],
+    publishedAt: row.published_at,
+  };
+}
+
+function createInitialArticlesSeed(): CommunityArticle[] {
+  const now = Date.now();
+  const iso = (offsetHours: number) => new Date(now + offsetHours * 3600_000).toISOString();
+
+  return [
+    {
+      id: 'article-home-sorting-rates',
+      title: 'How Rinsing and Resin Separation Lift Your Household Buy-Back Payout',
+      summary:
+        'A practical look at why keeping clear PET bottles, HDPE jugs, and aluminum cans separate before drop-off earns better per-kg rates.',
+      topic: 'homeowners',
+      topicLabel: 'Homeowners',
+      authorName: 'Thabo Mokoena',
+      readTimeMinutes: 4,
+      coverUrl: '/src/assets/images/course_home_sorting_1796492325227.jpg',
+      publishedAt: iso(-18),
+      body: [
+        'Home recycling pays best when materials are separated by polymer and fiber before they ever leave your utility area. Local buy-back depots grade every incoming load on dryness, contamination, and single-stream purity—so a quick rinse at the sink directly increases what your bags earn per kilogram.',
+        '## Keep Clear PET Apart from Colored Plastics',
+        'Check the small resin triangle stamped under each container. Clear water and soda bottles carry the #1 PET stamp and usually fetch the strongest plastic rate when kept away from opaque #2 HDPE milk jugs and laundry containers. Loosely flattening bottles saves storage space while keeping labels readable.',
+        '## Use the Fridge Magnet Check for Metals',
+        'Touch an everyday magnet to your empty food and beverage cans. Steel food tins contain iron and snap firmly to the magnet, while pure aluminum drink cans remain completely non-magnetic. Keeping steel tins out of your aluminum sack ensures you receive full non-ferrous pricing at the scale.',
+        '## Keep Cardboard Bone Dry',
+        'Flatten brown shipping boxes, pull off loose packing tape, and keep greasy pizza cartons out of your paper stack. Dry corrugated cardboard adds quick weight so your household batch reaches a company’s minimum curbside pickup threshold.',
+      ].join('\n\n'),
+      keyTakeaways: [
+        'Separate #1 clear PET bottles from opaque #2 HDPE jugs for top plastic grading.',
+        'Use a magnet to separate steel food tins from higher-paying aluminum cans.',
+        'Store flattened corrugated cardboard indoors so moisture never downgrades the fiber.',
+      ],
+    },
+    {
+      id: 'article-buyback-hub-trust',
+      title: 'Inside a Transparent Buy-Back Hub: Fair Scales, Rates & Suburb Routes',
+      summary:
+        'How local recycling companies build repeat household supply through visible tare checks, clear rate boards, and batched neighborhood pickups.',
+      topic: 'recycling_business',
+      topicLabel: 'Recycling Co.',
+      authorName: 'Valhalla Circular Editorial',
+      readTimeMinutes: 5,
+      coverUrl: '/src/assets/images/course_recycling_hub_1796492326063.jpg',
+      publishedAt: iso(-42),
+      body: [
+        'Publishing clear per-kilogram buy rates by material stream turns occasional household drop-offs into dependable weekly supply. When residents know exactly what clean PET, aluminum, copper, and dry cardboard pay, they arrive pre-sorted—cutting manual sorting time at your receiving dock.',
+        '## Visible Scale Tare Builds Instant Trust',
+        'Always place empty reusable crates on the digital platform scale and press Tare in plain view of the seller before loading recyclables. Calibrate scales weekly with a certified test weight and apply consistent, written moisture deductions if cardboard arrives damp.',
+        '## Batch Neighborhood Pickups by Window',
+        'Sending a truck across town for a single 3 kg box quickly erodes margin. Instead, publish two fixed pickup windows per city or suburb each week paired with a realistic minimum pickup weight, and leave spare labeled mesh sacks behind for recurring households.',
+      ].join('\n\n'),
+      keyTakeaways: [
+        'Post per-kg rates per material so sellers sort cleanly before arrival.',
+        'Zero reusable collection crates in full view of the seller before weighing.',
+        'Group residential pickups into fixed weekly suburb windows to lower fuel cost per kg.',
+      ],
+    },
+    {
+      id: 'article-safe-community-cleanups',
+      title: 'Field Notes from 20 Neighborhood Cleanups: Briefings, Gear & Two-Bag Sorting',
+      summary:
+        'Lessons from local cleanup organizers on picking safe meeting spots, matching volunteer caps to gear, and diverting cans straight to recyclers.',
+      topic: 'community',
+      topicLabel: 'Community Hosts',
+      authorName: 'Nomsa Dlamini',
+      readTimeMinutes: 4,
+      coverUrl: '/src/assets/images/course_community_leader_1796492327039.jpg',
+      publishedAt: iso(-64),
+      body: [
+        'Great community cleanups begin long before the first bag is opened. Choosing a shaded, easy-to-find meeting landmark with nearby parking and bag-drop access makes it effortless for first-time neighbors to show up on time.',
+        '## Match Your Volunteer Cap to Available Gear',
+        'Set a realistic volunteer limit based on the gloves, litter grabbers, and heavy-duty bags you have on hand. Nothing slows momentum faster than eager volunteers arriving without safe gear.',
+        '## Run a Crisp Five-Minute Safety Briefing',
+        'Before teams spread out along parks, footpaths, or stream banks, cover buddy pairs, closed-toe shoes, and strict no-touch rules for sharps, broken glass, and unlabeled containers. Mark hazardous items on the map for municipal pickup instead of bagging them.',
+        '## Hand Out Two Bags per Pair',
+        'Give every pair one bag for damp general litter and a second bag strictly for intact aluminum cans and clean PET bottles. Pre-arrange a weigh-in with a local buy-back depot so recovered recyclables help fund gloves and refreshments for the next cleanup.',
+      ].join('\n\n'),
+      keyTakeaways: [
+        'Cap registrations to match available gloves, grabbers, and sorting bags.',
+        'Brief volunteers to flag—never handle—sharps or unknown chemical containers.',
+        'Use a dedicated second bag for intact cans and bottles so they stay recyclable.',
+      ],
+    },
+    {
+      id: 'article-ewaste-battery-safety',
+      title: 'Why Taping Battery Terminals Matters Before Dropping Off Old Electronics',
+      summary:
+        'Simple precautions for storing lithium-ion cells, separating copper cords, and wiping personal data off old routers and phones.',
+      topic: 'homeowners',
+      topicLabel: 'Homeowners',
+      authorName: 'Maya Lin',
+      readTimeMinutes: 4,
+      coverUrl: '/src/assets/images/course_metals_ewaste_1796492327036.jpg',
+      publishedAt: iso(-88),
+      body: [
+        'Old laptops, cordless tools, and power banks often sit in drawers for years because people are unsure how to dispose of them safely. Handling lithium-ion batteries carefully is the single most important step before e-waste ever enters a collection bin.',
+        '## Prevent Short Circuits with Tape',
+        'Never drop loose lithium batteries into scrap metal buckets or curbside plastic bins. Compaction or metal-to-metal contact can puncture a cell and trigger intense fires inside trucks. Cover exposed metal contacts with electrical or packing tape and store batteries in a dry, non-conductive container.',
+        '## Clean Extrusions & Factory Resets',
+        'If you are sorting aluminum shelving frames or insulated copper cords alongside old appliances, remove steel screws and plastic end-caps first so the aluminum grades cleanly. Always back up data, remove SIM cards, and factory reset phones or Wi-Fi routers while keeping LCD screens intact.',
+      ].join('\n\n'),
+      keyTakeaways: [
+        'Tape exposed lithium battery terminals and keep cells out of curbside/scrap bins.',
+        'Strip steel screws from aluminum frames for higher clean-extrusion scrap value.',
+        'Factory reset phones and routers before drop-off without breaking screens.',
+      ],
+    },
+    {
+      id: 'article-alleyway-restoration',
+      title: 'Turning an Illegal Dumping Lane into a Clean Neighborhood Walkway',
+      summary:
+        'How one block documented recurring dumping, coordinated Saturday sweeps, and used before-and-after proof to keep the lane clear.',
+      topic: 'community',
+      topicLabel: 'Community Hosts',
+      authorName: 'Oliver Bennett',
+      readTimeMinutes: 3,
+      coverUrl: '/src/assets/images/spot_alley_cleaned_1795254462196.jpg',
+      publishedAt: iso(-120),
+      body: [
+        'Back lanes and pedestrian cut-throughs tend to attract illegal dumping once a single pile goes uncollected for more than a week. Visibility and fast reporting break that cycle.',
+        '## Document, Schedule, and Follow Up',
+        'By pinning the exact coordinates and photo on the local map, twelve neighbors organized a 90-minute Saturday sweep, sorted two sacks of corrugated cardboard and metal cans, and posted an after-photo showing the cleared lane.',
+        '## Keeping Clear Spaces Clear',
+        'Adding solar motion lighting and clear recycling collection schedules nearby cut repeat dumping to zero over the following three months.',
+      ].join('\n\n'),
+      keyTakeaways: [
+        'Pin dumping hotspots early before one pile attracts a second.',
+        'Publish after-cleanup photos to rally ongoing neighborhood pride.',
+        'Pair cleanups with clear household recycling drop-off reminders.',
+      ],
+    },
+    {
+      id: 'article-cardboard-baling-guide',
+      title: 'Preparing Commercial & Household Cardboard for High-Grade Mill Recovery',
+      summary:
+        'What paper mills look for when buying OCC cardboard bundles—and the moisture and tape habits that protect your payout.',
+      topic: 'recycling_business',
+      topicLabel: 'Recycling Co.',
+      authorName: 'Annelize van der Merwe',
+      readTimeMinutes: 3,
+      coverUrl: '/src/assets/images/home_cardboard_paper_1796477925708.jpg',
+      publishedAt: iso(-150),
+      body: [
+        'Old corrugated containers (OCC) make up one of the steadier high-volume streams in community recycling. Because paper mills pay strictly on dry recoverable fiber, moisture and food oil are the biggest threats to load quality.',
+        '## Keep Kraft Boxes Apart from Coated Food Cartons',
+        'Waxed produce boxes, wet food sleeves, and plastic-lined freezer cartons break down differently in pulpers than plain brown corrugated cardboard. Sorting clean brown shipping boxes into their own stack ensures faster inspection at the weighbridge and stronger bale pricing.',
+      ].join('\n\n'),
+      keyTakeaways: [
+        'Separate clean brown corrugated boxes from waxed or plastic-coated cartons.',
+        'Store flattened stacks off damp garage floors on pallets or cardboard sheets.',
+      ],
+    },
+  ];
+}
+
+class ArticleStore {
+  private articles: CommunityArticle[];
+  private supabase: SupabaseClient | null = null;
+  private supabaseSeeded = false;
+
+  constructor() {
+    this.articles = this.loadFromDisk();
+    const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim();
+    const supabaseKey = (
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY
+    )?.trim();
+    if (supabaseUrl && supabaseKey) {
+      this.supabase = createClient(supabaseUrl, supabaseKey, {
+        auth: { persistSession: false },
+      });
+    }
+  }
+
+  private loadFromDisk(): CommunityArticle[] {
+    const seed = createInitialArticlesSeed();
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      if (fs.existsSync(ARTICLES_FILE)) {
+        const raw = fs.readFileSync(ARTICLES_FILE, 'utf8');
+        const parsed = JSON.parse(raw) as CommunityArticle[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const existingIds = new Set(parsed.map((a) => a.id));
+          const missing = seed.filter((a) => !existingIds.has(a.id));
+          if (missing.length > 0) {
+            const merged = [...parsed, ...missing];
+            this.saveToDisk(merged);
+            return merged;
+          }
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load articles store, re-seeding:', err);
+    }
+    this.saveToDisk(seed);
+    return seed;
+  }
+
+  private saveToDisk(nextArticles: CommunityArticle[]): void {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(ARTICLES_FILE, JSON.stringify(nextArticles, null, 2), 'utf8');
+    } catch (err) {
+      console.error('Failed to persist articles store:', err);
+    }
+  }
+
+  private async maybeSeedSupabase(): Promise<void> {
+    if (!this.supabase || this.supabaseSeeded) return;
+    try {
+      const seed = createInitialArticlesSeed();
+      const seedIds = seed.map((a) => a.id);
+      const { data: existingRows, error } = await this.supabase
+        .from('articles')
+        .select('id')
+        .in('id', seedIds);
+      if (error) return;
+      const existingSet = new Set((existingRows || []).map((r: { id: string }) => r.id));
+      const missing = seed.filter((a) => !existingSet.has(a.id));
+      if (missing.length > 0) {
+        await this.supabase.from('articles').upsert(missing.map(articleToRow));
+      }
+      this.supabaseSeeded = true;
+    } catch {
+      // Fallback to local file store if articles table isn't created yet
+    }
+  }
+
+  async getArticles(): Promise<CommunityArticle[]> {
+    if (this.supabase) {
+      await this.maybeSeedSupabase();
+      const { data, error } = await this.supabase
+        .from('articles')
+        .select('*')
+        .order('published_at', { ascending: false });
+      if (!error && Array.isArray(data)) {
+        return (data as ArticleRow[]).map(rowToArticle);
+      }
+    }
+    return [...this.articles].sort(
+      (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+    );
+  }
+
+  async getArticleById(id: string): Promise<CommunityArticle | undefined> {
+    if (this.supabase) {
+      const { data, error } = await this.supabase
+        .from('articles')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (!error && data) {
+        return rowToArticle(data as ArticleRow);
+      }
+    }
+    return this.articles.find((a) => a.id === id);
+  }
+
+  async createArticle(article: CommunityArticle): Promise<CommunityArticle> {
+    if (this.supabase) {
+      const { data, error } = await this.supabase
+        .from('articles')
+        .insert(articleToRow(article))
+        .select('*')
+        .single();
+      if (!error && data) {
+        return rowToArticle(data as ArticleRow);
+      }
+      if (error) {
+        console.warn('Supabase createArticle fallback to local store:', error.message);
+      }
+    }
+
+    this.articles.unshift(article);
+    this.saveToDisk(this.articles);
+    return article;
+  }
+
+  async deleteArticle(id: string): Promise<boolean> {
+    if (this.supabase) {
+      const { error } = await this.supabase.from('articles').delete().eq('id', id);
+      if (!error) {
+        this.articles = this.articles.filter((a) => a.id !== id);
+        this.saveToDisk(this.articles);
+        return true;
+      }
+    }
+    const idx = this.articles.findIndex((a) => a.id === id);
+    if (idx === -1) return false;
+    this.articles.splice(idx, 1);
+    this.saveToDisk(this.articles);
+    return true;
+  }
+
+  async ensureSeedArticle(article: CommunityArticle): Promise<void> {
+    const existing = await this.getArticleById(article.id);
+    if (!existing) {
+      await this.createArticle(article);
+      return;
+    }
+    if (article.ownerId && existing.ownerId !== article.ownerId) {
+      if (this.supabase) {
+        await this.supabase
+          .from('articles')
+          .update({ owner_id: article.ownerId, author_name: article.authorName })
+          .eq('id', article.id);
+      }
+      const idx = this.articles.findIndex((a) => a.id === article.id);
+      if (idx !== -1) {
+        this.articles[idx] = {
+          ...this.articles[idx],
+          ownerId: article.ownerId,
+          authorName: article.authorName,
+        };
+        this.saveToDisk(this.articles);
+      }
+    }
+  }
+}
+
+function toPublicArticle(article: CommunityArticle, authUser: AuthUser | null): CommunityArticle {
+  return {
+    ...article,
+    isOwner: Boolean(authUser && article.ownerId && article.ownerId === authUser.id),
+  };
+}
+
+function toPublicCompany(company: RecyclingCompany, authUser: AuthUser | null): RecyclingCompany {
+  return {
+    ...company,
+    isOwner: Boolean(authUser && company.ownerId && company.ownerId === authUser.id),
+  };
+}
+
+function toPublicListing(listing: RecyclableListing, authUser: AuthUser | null): RecyclableListing {
+  const isOwner = Boolean(authUser && listing.ownerId && listing.ownerId === authUser.id);
+  const visibleOffers = listing.offers
+    .filter((offer) => {
+      if (isOwner) return true;
+      if (authUser && offer.buyerUserId && offer.buyerUserId === authUser.id) return true;
+      return false;
+    })
+    .map((offer) => ({
+      ...offer,
+      isBuyer: Boolean(authUser && offer.buyerUserId && offer.buyerUserId === authUser.id),
+    }));
+
+  return {
+    ...listing,
+    isOwner,
+    offerCount: listing.offers.length,
+    offers: visibleOffers,
   };
 }
 
@@ -1680,6 +3647,31 @@ function isEventRlsOwner(
   );
 }
 
+const SEEDED_EVENT_REWARDS: Record<string, { amount: number; currency: string }> = {
+  'event-jhb-spruit-01': { amount: 180, currency: 'R' },
+  'event-jhb-zoolake-04': { amount: 150, currency: 'R' },
+  'event-jhb-maboneng-05': { amount: 200, currency: 'R' },
+  'event-jhb-melville-06': { amount: 160, currency: 'R' },
+  'event-pta-muckleneuk-07': { amount: 150, currency: 'R' },
+  'event-pta-hatfield-08': { amount: 140, currency: 'R' },
+  'event-pta-moreleta-09': { amount: 175, currency: 'R' },
+  'event-pta-brooklyn-10': { amount: 150, currency: 'R' },
+  'event-cpt-mouille-02': { amount: 160, currency: 'R' },
+  'event-dbn-umngeni-03': { amount: 220, currency: 'R' },
+  'event-uk-camden-11': { amount: 25, currency: '£' },
+  'event-us-sf-12': { amount: 35, currency: '$' },
+  'event-jp-asakusa-13': { amount: 3500, currency: '¥' },
+  'event-au-bondi-14': { amount: 40, currency: 'A$' },
+  'event-ke-westlands-15': { amount: 1500, currency: 'KES ' },
+  'event-test1-rosebank-01': { amount: 175, currency: 'R' },
+};
+
+function sanitizeRewardCurrency(raw: unknown): string {
+  const allowed = ['R', '$', '£', '€', 'A$', '¥', 'KES '];
+  if (typeof raw === 'string' && allowed.includes(raw)) return raw;
+  return '$';
+}
+
 function toPublicEvent(
   event: CleanupEvent,
   spots: CleanupSpot[],
@@ -1694,9 +3686,17 @@ function toPublicEvent(
   const hasJoined = Boolean(
     authUser && event.volunteers.some((v) => v.userId === authUser.id)
   );
+  const seededReward = SEEDED_EVENT_REWARDS[event.id];
+  const participantReward =
+    typeof event.participantReward === 'number'
+      ? event.participantReward
+      : seededReward?.amount ?? 0;
+  const rewardCurrency = event.rewardCurrency || seededReward?.currency || '$';
 
   return {
     ...event,
+    participantReward,
+    rewardCurrency,
     ownerId,
     isOwner,
     hasJoined,
@@ -1709,12 +3709,347 @@ function toPublicEvent(
   };
 }
 
+const TEST_MEMBER_EMAIL = 'test1@gmail.com';
+const TEST_MEMBER_DEFAULTS = {
+  displayName: 'Alex Mokoena',
+  accountType: 'community_member' as UserAccountType,
+  country: 'South Africa',
+  stateProvince: 'Gauteng',
+  suburb: 'Johannesburg',
+  nicheCategory: 'collectors' as NicheCategoryId,
+  nicheFocus: 'Private waste companies',
+};
+
+const activeTestSeedPromises = new Map<string, Promise<void>>();
+
+async function seedActivitiesForMember(
+  authUser: AuthUser,
+  deps: {
+    store: CommunityStore;
+    rlsStore: RlsOwnershipStore;
+    recyclingStore: RecyclingMarketStore;
+    articleStore: ArticleStore;
+  }
+): Promise<void> {
+  const existingLock = activeTestSeedPromises.get(authUser.id);
+  if (existingLock) {
+    return existingLock;
+  }
+
+  const run = (async () => {
+    const { store, rlsStore, recyclingStore, articleStore } = deps;
+    const now = Date.now();
+    const iso = (offsetHours: number) => new Date(now + offsetHours * 3600_000).toISOString();
+    const futureDate = (daysAhead: number) =>
+      new Date(now + daysAhead * 86400_000).toISOString().slice(0, 10);
+
+    const [spots, events] = await Promise.all([store.getSpots(), store.getEvents()]);
+
+    // 1. Two reported spots owned by test1@gmail.com (1 cleaned + 1 scheduled)
+    const testSpots: CleanupSpot[] = [
+      {
+        id: 'spot-test1-spruit-01',
+        title: 'Parkview Lower Spruit Culvert Plastics',
+        description:
+          'Accumulated beverage bottles, food wrappers, and broken glass bottles cleared from the Parkview footbridge stormwater grate during a weekend neighbor sweep.',
+        address: '42 Lower Park Dr, Parkview, Johannesburg, South Africa',
+        neighborhood: 'Parkview, Johannesburg',
+        lat: -26.1569,
+        lng: 28.0218,
+        priority: 'high',
+        status: 'cleaned',
+        wasteTypes: ['Plastics', 'Glass', 'Cans'],
+        photoUrl: '/src/assets/images/spot_riverbank_plastics_1795254462665.jpg',
+        afterPhotoUrl: '/src/assets/images/spot_alley_cleaned_1795254462196.jpg',
+        reportedBy: authUser.displayName,
+        createdAt: iso(-96),
+        cleanedAt: iso(-30),
+        bagsCollected: 14,
+        upvotes: 19,
+      },
+      {
+        id: 'spot-test1-rosebank-02',
+        title: 'Rosebank Tyrwhitt Service Lane Packaging Pile',
+        description:
+          'Flattened corrugated cartons, loose PET shrink wrap, and aluminum cans stacked beside the public pedestrian cut-through behind Tyrwhitt Avenue.',
+        address: '15 Tyrwhitt Ave Service Lane, Rosebank, Johannesburg, South Africa',
+        neighborhood: 'Rosebank, Johannesburg',
+        lat: -26.1467,
+        lng: 28.0416,
+        priority: 'medium',
+        status: 'scheduled',
+        wasteTypes: ['Cardboard', 'Plastics', 'Metal'],
+        photoUrl: '/src/assets/images/spot_underpass_dumping_1795254462665.jpg',
+        reportedBy: authUser.displayName,
+        createdAt: iso(-28),
+        upvotes: 11,
+      },
+    ];
+
+    for (const spot of testSpots) {
+      if (!spots.some((s) => s.id === spot.id)) {
+        await store.createSpot(spot);
+      }
+      rlsStore.setSpotOwner(spot.id, authUser.id);
+    }
+
+    // Record community upvote activity on a coastal spot
+    if (!rlsStore.hasUpvotedSpot('spot-cpt-promenade-02', authUser.id)) {
+      rlsStore.recordSpotUpvote('spot-cpt-promenade-02', authUser.id);
+    }
+
+    // 2. Hosted cleanup job + RSVP attendance on two active local cleanups
+    const hostedEvent: CleanupEvent = {
+      id: 'event-test1-rosebank-01',
+      spotId: 'spot-test1-rosebank-02',
+      title: 'Rosebank Service Lane Recovery & Sorting',
+      description:
+        'Morning community blitz clearing dumped packaging and separating dry corrugated cardboard and clear PET bottles for local buy-back pickup.',
+      locationName: 'Rosebank, Johannesburg',
+      meetingPoint: 'Tyrwhitt Ave pedestrian corner beside Rosebank Library',
+      lat: -26.1467,
+      lng: 28.0416,
+      date: futureDate(4),
+      startTime: '08:30',
+      durationHours: 2,
+      organizer: authUser.displayName,
+      participantReward: 175,
+      rewardCurrency: 'R',
+      suppliesProvided: ['Heavy-Duty Bags', 'Work Gloves', 'Litter Grabbers', 'Sorting Sacks'],
+      maxVolunteers: 18,
+      volunteers: [
+        {
+          id: 'v-test1-host',
+          name: authUser.displayName,
+          joinedAt: iso(-24),
+          userId: authUser.id,
+        },
+        { id: 'v-test1-2', name: 'Sipho Ndlovu', joinedAt: iso(-16) },
+        { id: 'v-test1-3', name: 'Naledi Khumalo', joinedAt: iso(-9) },
+      ],
+      comments: [
+        {
+          id: 'c-test1-1',
+          author: authUser.displayName,
+          text: 'Color-coded sacks for aluminum cans and clear PET bottles will be handed out at 08:30.',
+          createdAt: iso(-10),
+        },
+      ],
+      bannerUrl: '/src/assets/images/event_community_cleanup_1795254462822.jpg',
+      createdAt: iso(-26),
+    };
+
+    if (!events.some((e) => e.id === hostedEvent.id)) {
+      await store.createEvent(hostedEvent);
+    }
+    rlsStore.setEventOwner(hostedEvent.id, authUser.id);
+
+    for (const joinEventId of ['event-jhb-spruit-01', 'event-jhb-zoolake-04']) {
+      const targetEv = events.find((e) => e.id === joinEventId);
+      if (targetEv && !targetEv.volunteers.some((v) => v.userId === authUser.id)) {
+        await store.rsvpEvent(joinEventId, authUser.displayName, 'join', authUser.id);
+      }
+    }
+
+    // 3. Recycling Market Hub + 2 Recyclable Lots owned by test1@gmail.com
+    const testCompany: RecyclingCompany = {
+      id: 'comp-test1-hub-01',
+      ownerId: authUser.id,
+      name: 'Parkview Community Recovery Depot',
+      description:
+        'Neighborhood collection and buy-back partner paying same-day rates for sorted PET plastics, crushed aluminum cans, and dry corrugated cardboard across Parkview and Rosebank.',
+      address: '88 Tyrone Ave, Parkview, Johannesburg, South Africa',
+      neighborhood: 'Parkview, Johannesburg',
+      lat: -26.1584,
+      lng: 28.0235,
+      pickupAvailable: true,
+      dropoffAvailable: true,
+      minPickupKg: 10,
+      operatingHours: 'Mon–Sat · 08:00 – 16:30',
+      contactPhone: '+27 11 555 0172',
+      currency: 'ZAR',
+      rates: [
+        { material: 'PET Plastics', pricePerKg: 5.7, minKg: 5 },
+        { material: 'Aluminum Cans', pricePerKg: 21.5, minKg: 2 },
+        { material: 'Cardboard & Paper', pricePerKg: 2.5, minKg: 8 },
+      ],
+      bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      createdAt: iso(-72),
+    };
+    recyclingStore.upsertSeedCompany(testCompany);
+
+    const testListings: RecyclableListing[] = [
+      {
+        id: 'lot-test1-pet-01',
+        ownerId: authUser.id,
+        sellerName: authUser.displayName,
+        title: '26 kg Sorted Clear PET & Milk Jugs',
+        description:
+          'Rinsed and crushed #1 clear PET bottles and #2 HDPE milk jugs separated into two clean mesh sacks ready for collection.',
+        material: 'PET Plastics',
+        weightKg: 26,
+        askingPricePerKg: 5.5,
+        currency: 'ZAR',
+        pickupPreference: 'pickup_requested',
+        address: '42 Lower Park Dr, Parkview, Johannesburg, South Africa',
+        neighborhood: 'Parkview, Johannesburg',
+        lat: -26.1569,
+        lng: 28.0218,
+        photoUrl: '/src/assets/images/home_sorted_plastics_1796477925798.jpg',
+        targetCompanyId: 'comp-jhb-valhalla-01',
+        targetCompanyName: 'Valhalla Circular Recovery Hub',
+        status: 'available',
+        offers: [
+          {
+            id: 'off-test1-01',
+            companyId: 'comp-jhb-valhalla-01',
+            companyName: 'Valhalla Circular Recovery Hub',
+            pricePerKg: 5.5,
+            totalOfferAmount: 143,
+            currency: 'ZAR',
+            pickupWindow: 'Tomorrow 08:30 – 10:30',
+            message: 'Morning Parkview pickup van can weigh and pay on-site.',
+            status: 'pending',
+            createdAt: iso(-5),
+          },
+        ],
+        createdAt: iso(-14),
+      },
+      {
+        id: 'lot-test1-cans-02',
+        ownerId: authUser.id,
+        sellerName: authUser.displayName,
+        title: '18 kg Crushed Aluminum Beverage Cans',
+        description:
+          'Magnet-checked aluminum cans recovered from Saturday street cleanups and household sorting bins.',
+        material: 'Aluminum Cans',
+        weightKg: 18,
+        askingPricePerKg: 21.0,
+        currency: 'ZAR',
+        pickupPreference: 'can_drop_off',
+        address: '15 Tyrwhitt Ave, Rosebank, Johannesburg, South Africa',
+        neighborhood: 'Rosebank, Johannesburg',
+        lat: -26.1467,
+        lng: 28.0416,
+        photoUrl: '/src/assets/images/home_cardboard_paper_1796477925708.jpg',
+        targetCompanyId: 'comp-jhb-valhalla-01',
+        targetCompanyName: 'Valhalla Circular Recovery Hub',
+        status: 'collected_paid',
+        acceptedOfferId: 'off-test1-02',
+        collectedAt: iso(-36),
+        offers: [
+          {
+            id: 'off-test1-02',
+            companyId: 'comp-jhb-valhalla-01',
+            companyName: 'Valhalla Circular Recovery Hub',
+            pricePerKg: 21.0,
+            totalOfferAmount: 378,
+            currency: 'ZAR',
+            pickupWindow: 'Completed Drop-Off',
+            message: 'Weighed cleanly at 18 kg on platform scale and settled.',
+            status: 'accepted',
+            createdAt: iso(-44),
+          },
+        ],
+        createdAt: iso(-52),
+      },
+    ];
+
+    for (const listing of testListings) {
+      recyclingStore.upsertSeedListing(listing);
+    }
+
+    // 4. Published Community Article owned by test1@gmail.com
+    const testArticle: CommunityArticle = {
+      id: 'art-test1-guide-01',
+      ownerId: authUser.id,
+      authorName: authUser.displayName,
+      title: 'Building a Weekly Park & Stream Watch Roster on Your Street',
+      summary:
+        'How neighbors in Parkview and Rosebank organized 45-minute Saturday litter checks and sorted recyclables straight to local buy-back hubs.',
+      topic: 'community',
+      topicLabel: 'Community Hosts',
+      readTimeMinutes: 4,
+      coverUrl: '/src/assets/images/course_community_leader_1796492327039.jpg',
+      publishedAt: iso(-20),
+      body: [
+        'Consistent small cleanups keep stormwater culverts clear before single piles invite illegal dumping. Rotating a light 45-minute Saturday morning slot across three nearby households turns maintenance into an easy neighborhood habit.',
+        '## Split Dry Recyclables at the Kerb',
+        'Carry one reusable mesh sack solely for intact aluminum cans and clear #1 PET bottles alongside a heavy-duty litter bag. Keeping dry recyclables uncontaminated allows every sweep to offset gloves and grabber supplies at a verified local buy-back hub.',
+        '## Log Before-and-After Progress',
+        'Sharing completion photos and bag counts on the map shows neighboring blocks what works and helps recruit first-time volunteers for larger weekend sweeps.',
+      ].join('\n\n'),
+      keyTakeaways: [
+        'Rotate 45-minute weekly street checks across nearby neighbors to prevent repeat dumping.',
+        'Keep intact cans and clear PET bottles in a dedicated dry sack for buy-back credit.',
+        'Post after-cleanup photos and bag counts to motivate nearby blocks.',
+      ],
+    };
+    await articleStore.ensureSeedArticle(testArticle);
+  })().finally(() => {
+    activeTestSeedPromises.delete(authUser.id);
+  });
+
+  activeTestSeedPromises.set(authUser.id, run);
+  return run;
+}
+
 async function startServer() {
   const app = express();
   const store = new CommunityStore();
   const authStore = new ReporterAuthStore();
   const userStore = new UserAuthStore();
   const rlsStore = new RlsOwnershipStore();
+  const recyclingStore = new RecyclingMarketStore();
+  const articleStore = new ArticleStore();
+
+  const ensureTestMemberHydrated = async (
+    user: AuthUser,
+    accessToken?: string
+  ): Promise<AuthUser> => {
+    if (user.email.trim().toLowerCase() !== TEST_MEMBER_EMAIL) {
+      return user;
+    }
+    const hydrated = await userStore.hydrateActiveMemberProfile(
+      user,
+      TEST_MEMBER_DEFAULTS,
+      accessToken
+    );
+    await seedActivitiesForMember(hydrated, {
+      store,
+      rlsStore,
+      recyclingStore,
+      articleStore,
+    });
+    return hydrated;
+  };
+
+  try {
+    const bootstrapPassword = process.env.TEST_ACCOUNT_PASSWORD?.trim();
+    const activeTestUser = await userStore.ensureTargetMemberActive(
+      TEST_MEMBER_EMAIL,
+      TEST_MEMBER_DEFAULTS,
+      bootstrapPassword
+    );
+    if (activeTestUser) {
+      await seedActivitiesForMember(activeTestUser, {
+        store,
+        rlsStore,
+        recyclingStore,
+        articleStore,
+      });
+      console.log(`Active member profile & activities verified for ${TEST_MEMBER_EMAIL}.`);
+    }
+  } catch (err) {
+    console.warn(`Startup activation warning for ${TEST_MEMBER_EMAIL}:`, err);
+  }
+
+  try {
+    await store.deleteSpot('spot-0395d5bd');
+    rlsStore.deleteSpotOwner('spot-0395d5bd');
+  } catch (err) {
+    console.warn('Cleanup warning removing spot-0395d5bd:', err);
+  }
 
   app.use(express.json({ limit: '10mb' }));
 
@@ -1722,17 +4057,24 @@ async function startServer() {
     res.json({
       ok: true,
       backend: store.isSupabaseEnabled() ? 'supabase' : 'local',
+      auth: userStore.isSupabaseEnabled() ? 'supabase' : 'local',
       routing: getFreeRouteConfig() ? 'freeroute' : 'osrm',
     });
   });
 
   // Account Authentication Endpoints
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', async (req, res) => {
     try {
       const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
       const password = typeof req.body?.password === 'string' ? req.body.password : '';
       const displayName =
         typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : '';
+      const accountType = normalizeAccountType(req.body?.accountType);
+      const country = cleanShortField(req.body?.country, 80);
+      const stateProvince = cleanShortField(req.body?.stateProvince, 80);
+      const suburb = cleanShortField(req.body?.suburb, 80);
+      const nicheCategory = normalizeNicheCategory(req.body?.nicheCategory);
+      const nicheFocus = cleanShortField(req.body?.nicheFocus, 100);
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) {
         res.status(400).json({ error: 'Please enter a valid email address.' });
@@ -1747,21 +4089,36 @@ async function startServer() {
         return;
       }
 
-      if (userStore.findByEmail(email)) {
-        res.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+      const { user, accessToken } = await userStore.register(
+        email,
+        password,
+        displayName,
+        accountType,
+        {
+          country,
+          stateProvince,
+          suburb,
+          nicheCategory,
+          nicheFocus,
+        }
+      );
+      const syncedUser = await ensureTestMemberHydrated(user, accessToken);
+      res.status(201).json({ token: accessToken, user: syncedUser });
+    } catch (error) {
+      if (error instanceof EmailAlreadyExistsError) {
+        res.status(409).json({ error: error.message });
         return;
       }
-
-      const user = userStore.register(email, password, displayName);
-      const token = signSessionToken(user);
-      res.status(201).json({ token, user });
-    } catch (error) {
       console.error('POST /api/auth/register failed:', error);
-      res.status(500).json({ error: 'Unable to create account right now.' });
+      const msg =
+        error instanceof Error && error.message.includes('Supabase')
+          ? error.message
+          : 'Unable to create account right now.';
+      res.status(500).json({ error: msg });
     }
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     try {
       const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
       const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -1771,34 +4128,123 @@ async function startServer() {
         return;
       }
 
-      const user = userStore.verifyCredentials(email, password);
-      if (!user) {
+      if (email === TEST_MEMBER_EMAIL) {
+        await userStore.ensureSupabaseEmailConfirmed(email);
+      }
+
+      const session = await userStore.verifyCredentials(email, password);
+      if (!session) {
         res.status(401).json({ error: 'Invalid email or password.' });
         return;
       }
 
-      const token = signSessionToken(user);
-      res.json({ token, user });
+      const syncedUser = await ensureTestMemberHydrated(session.user, session.accessToken);
+      res.json({ token: session.accessToken, user: syncedUser });
     } catch (error) {
       console.error('POST /api/auth/login failed:', error);
       res.status(500).json({ error: 'Unable to sign in right now.' });
     }
   });
 
-  app.get('/api/auth/me', (req, res) => {
-    const user = getAuthenticatedUser(req, userStore);
+  app.get('/api/auth/me', async (req, res) => {
+    const user = await getAuthenticatedUser(req, userStore);
     if (!user) {
       res.status(401).json({ error: 'Not signed in.' });
       return;
     }
-    res.json({ user });
+    const bearerToken = extractBearerToken(req) ?? undefined;
+    const syncedUser = await ensureTestMemberHydrated(user, bearerToken);
+    res.json({ user: syncedUser });
   });
 
-  app.post('/api/auth/logout', (req, res) => {
+  app.patch('/api/auth/role', async (req, res) => {
+    const current = await getAuthenticatedUser(req, userStore);
+    if (!current) {
+      res.status(401).json({ error: 'Please sign in to switch account role.' });
+      return;
+    }
+    const bearerToken = extractBearerToken(req) ?? undefined;
+    const nextType = normalizeAccountType(req.body?.accountType);
+    const updated =
+      (await userStore.updateAccountType(current.id, nextType, current, bearerToken)) || {
+        ...current,
+        accountType: nextType,
+      };
+    const token =
+      userStore.isSupabaseEnabled() && bearerToken ? bearerToken : signSessionToken(updated);
+    res.json({ token, user: updated });
+  });
+
+  app.patch('/api/auth/profile', async (req, res) => {
+    try {
+      const current = await getAuthenticatedUser(req, userStore);
+      if (!current) {
+        res.status(401).json({ error: 'Please sign in to update your profile.' });
+        return;
+      }
+      const bearerToken = extractBearerToken(req) ?? undefined;
+
+      const displayName =
+        typeof req.body?.displayName === 'string' && req.body.displayName.trim().length >= 2
+          ? req.body.displayName.trim().slice(0, 60)
+          : undefined;
+      const accountType =
+        req.body?.accountType !== undefined
+          ? normalizeAccountType(req.body.accountType)
+          : undefined;
+      const country =
+        req.body?.country !== undefined ? cleanShortField(req.body.country, 80) : undefined;
+      const stateProvince =
+        req.body?.stateProvince !== undefined
+          ? cleanShortField(req.body.stateProvince, 80)
+          : undefined;
+      const suburb =
+        req.body?.suburb !== undefined ? cleanShortField(req.body.suburb, 80) : undefined;
+      const nicheCategory =
+        req.body?.nicheCategory !== undefined
+          ? normalizeNicheCategory(req.body.nicheCategory)
+          : undefined;
+      const nicheFocus =
+        req.body?.nicheFocus !== undefined
+          ? cleanShortField(req.body.nicheFocus, 100)
+          : undefined;
+
+      const updated =
+        (await userStore.updateProfile(
+          current.id,
+          {
+            displayName,
+            accountType,
+            country,
+            stateProvince,
+            suburb,
+            nicheCategory,
+            nicheFocus,
+          },
+          current,
+          bearerToken
+        )) || current;
+
+      const token =
+        userStore.isSupabaseEnabled() && bearerToken ? bearerToken : signSessionToken(updated);
+      res.json({ token, user: updated });
+    } catch (error) {
+      console.error('PATCH /api/auth/profile failed:', error);
+      res.status(500).json({ error: 'Unable to update your profile right now.' });
+    }
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
     const token = extractBearerToken(req);
-    const payload = token ? verifySessionToken(token) : null;
-    if (payload) {
-      revokedSessionJtis.set(payload.jti, payload.exp);
+    if (token) {
+      if (userStore.isSupabaseEnabled()) {
+        await userStore.logoutSupabase(token);
+      } else {
+        const payload = verifySessionToken(token);
+        if (payload) {
+          revokedSessionJtis.set(payload.jti, payload.exp);
+        }
+      }
     }
     res.json({ ok: true });
   });
@@ -1806,7 +4252,7 @@ async function startServer() {
   // Spots API (Row-Level Security enforced on mutations)
   app.get('/api/spots', async (req, res) => {
     try {
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       const spots = await store.getSpots();
       res.json(spots.map((s) => applySpotRls(s, rlsStore, authUser)));
     } catch (error) {
@@ -1817,7 +4263,7 @@ async function startServer() {
 
   app.post('/api/spots', async (req, res) => {
     try {
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       if (!authUser) {
         res.status(401).json({ error: 'Please sign in to report a cleanup spot.' });
         return;
@@ -1896,7 +4342,7 @@ async function startServer() {
 
   app.patch('/api/spots/:id', async (req, res) => {
     try {
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       if (!authUser) {
         res.status(401).json({ error: 'Please sign in to update or support a cleanup spot.' });
         return;
@@ -1975,7 +4421,7 @@ async function startServer() {
 
   app.delete('/api/spots/:id', async (req, res) => {
     try {
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       if (!authUser) {
         res.status(401).json({ error: 'Please sign in to delete a cleanup spot.' });
         return;
@@ -2008,7 +4454,7 @@ async function startServer() {
   // Events API (Row-Level Security applied to event ownership & private volunteer rosters)
   app.get('/api/events', async (req, res) => {
     try {
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       const [events, spots] = await Promise.all([store.getEvents(), store.getSpots()]);
       res.json(events.map((ev) => toPublicEvent(ev, spots, authStore, rlsStore, authUser)));
     } catch (error) {
@@ -2019,7 +4465,7 @@ async function startServer() {
 
   app.post('/api/events', async (req, res) => {
     try {
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       if (!authUser) {
         res.status(401).json({ error: 'Please sign in to post a community cleanup event.' });
         return;
@@ -2043,6 +4489,12 @@ async function startServer() {
         ? body.suppliesProvided.filter((s: unknown) => typeof s === 'string').slice(0, 8)
         : ['Heavy-Duty Bags', 'Work Gloves'];
       const maxVolunteers = Math.max(2, Math.min(200, Number(body.maxVolunteers) || 15));
+      const parsedReward = Number(body.participantReward);
+      const participantReward =
+        Number.isFinite(parsedReward) && parsedReward > 0
+          ? Math.min(100_000, Math.round(parsedReward * 100) / 100)
+          : 0;
+      const rewardCurrency = sanitizeRewardCurrency(body.rewardCurrency);
       const bannerUrl = sanitizeImageInput(
         body.bannerUrl,
         '/src/assets/images/event_community_cleanup_1795254462822.jpg'
@@ -2075,6 +4527,8 @@ async function startServer() {
         organizer,
         suppliesProvided,
         maxVolunteers,
+        participantReward,
+        rewardCurrency,
         volunteers: [
           {
             id: `v-${crypto.randomUUID().slice(0, 8)}`,
@@ -2122,7 +4576,7 @@ async function startServer() {
 
   app.delete('/api/events/:id', async (req, res) => {
     try {
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       if (!authUser) {
         res.status(401).json({ error: 'Please sign in to delete a cleanup event.' });
         return;
@@ -2238,7 +4692,7 @@ async function startServer() {
         return;
       }
 
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       const token = extractBearerToken(req);
       const reporterPayload = token ? verifyReporterToken(token) : null;
 
@@ -2279,7 +4733,7 @@ async function startServer() {
 
   app.post('/api/events/:id/rsvp', async (req, res) => {
     try {
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       if (!authUser) {
         res.status(401).json({ error: 'Please sign in to RSVP for a cleanup event.' });
         return;
@@ -2308,7 +4762,7 @@ async function startServer() {
 
   app.post('/api/events/:id/comments', async (req, res) => {
     try {
-      const authUser = getAuthenticatedUser(req, userStore);
+      const authUser = await getAuthenticatedUser(req, userStore);
       if (!authUser) {
         res.status(401).json({ error: 'Please sign in to post a coordination note.' });
         return;
@@ -2336,6 +4790,581 @@ async function startServer() {
     } catch (error) {
       console.error('POST /api/events/:id/comments failed:', error);
       res.status(500).json({ error: 'Unable to post comment.' });
+    }
+  });
+
+  // Recycling Businesses & Homeowner Marketplace APIs
+  app.get('/api/recycling/companies', async (req, res) => {
+    const authUser = await getAuthenticatedUser(req, userStore);
+    const companies = recyclingStore.getCompanies().map((c) => toPublicCompany(c, authUser));
+    res.json(companies);
+  });
+
+  app.post('/api/recycling/companies', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      if (!authUser) {
+        res.status(401).json({ error: 'Please sign in to register a recycling business.' });
+        return;
+      }
+
+      const body = req.body ?? {};
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
+      const description =
+        typeof body.description === 'string' ? body.description.trim().slice(0, 800) : '';
+      const address = typeof body.address === 'string' ? body.address.trim().slice(0, 240) : '';
+      const neighborhood =
+        typeof body.neighborhood === 'string' && body.neighborhood.trim()
+          ? body.neighborhood.trim().slice(0, 120)
+          : 'Local Area';
+      const lat = Number(body.lat);
+      const lng = Number(body.lng);
+      const pickupAvailable = Boolean(body.pickupAvailable);
+      const dropoffAvailable = body.dropoffAvailable !== false;
+      const minPickupKg = Math.max(1, Math.min(5000, Number(body.minPickupKg) || 15));
+      const operatingHours =
+        typeof body.operatingHours === 'string' && body.operatingHours.trim()
+          ? body.operatingHours.trim().slice(0, 80)
+          : 'Mon–Sat · 08:00 – 17:00';
+      const contactPhone =
+        typeof body.contactPhone === 'string' ? body.contactPhone.trim().slice(0, 40) : undefined;
+      const currency =
+        typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency.trim())
+          ? body.currency.trim()
+          : 'USD';
+
+      const rawRates = Array.isArray(body.rates) ? body.rates : [];
+      const rates: RecyclingMaterialRate[] = rawRates
+        .map((r: unknown) => {
+          const item = r as Partial<RecyclingMaterialRate>;
+          const material = (VALID_RECYCLE_MATERIALS as string[]).includes(String(item.material))
+            ? (item.material as RecycleMaterial)
+            : null;
+          const pricePerKg = Number(item.pricePerKg);
+          const minKg = Math.max(1, Math.min(1000, Number(item.minKg) || 2));
+          if (!material || !Number.isFinite(pricePerKg) || pricePerKg <= 0) return null;
+          return {
+            material,
+            pricePerKg: Number(pricePerKg.toFixed(2)),
+            minKg: Math.round(minKg),
+          };
+        })
+        .filter((r: RecyclingMaterialRate | null): r is RecyclingMaterialRate => Boolean(r));
+
+      if (
+        !name ||
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180 ||
+        rates.length === 0
+      ) {
+        res.status(400).json({
+          error: 'Company name, valid coordinates, and at least one material buy rate are required.',
+        });
+        return;
+      }
+
+      const bannerUrl = sanitizeImageInput(
+        body.bannerUrl,
+        '/src/assets/images/recycle_facility_depot_1796477925003.jpg'
+      );
+
+      const company: RecyclingCompany = {
+        id: `comp-${crypto.randomUUID().slice(0, 8)}`,
+        name,
+        description:
+          description ||
+          'Local recycling center buying sorted homeowner recyclables with fast weigh-and-pay.',
+        address: address || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+        neighborhood,
+        lat,
+        lng,
+        pickupAvailable,
+        dropoffAvailable,
+        minPickupKg,
+        operatingHours,
+        contactPhone,
+        currency,
+        rates,
+        bannerUrl,
+        ownerId: authUser.id,
+        createdAt: new Date().toISOString(),
+      };
+
+      const created = recyclingStore.createCompany(company);
+      res.status(201).json(toPublicCompany(created, authUser));
+    } catch (error) {
+      console.error('POST /api/recycling/companies failed:', error);
+      res.status(500).json({ error: 'Unable to publish recycling business profile.' });
+    }
+  });
+
+  app.patch('/api/recycling/companies/:id', async (req, res) => {
+    const authUser = await getAuthenticatedUser(req, userStore);
+    if (!authUser) {
+      res.status(401).json({ error: 'Please sign in to update a recycling business.' });
+      return;
+    }
+    const { id } = req.params;
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(id)) {
+      res.status(400).json({ error: 'Invalid company identifier.' });
+      return;
+    }
+    const existing = recyclingStore.getCompanyById(id);
+    if (!existing) {
+      res.status(404).json({ error: 'Recycling business not found.' });
+      return;
+    }
+    if (!existing.ownerId || existing.ownerId !== authUser.id) {
+      res.status(403).json({ error: 'Only the business owner can edit this company profile.' });
+      return;
+    }
+    const body = req.body ?? {};
+    const patch: Partial<RecyclingCompany> = {};
+    if (typeof body.description === 'string') patch.description = body.description.trim().slice(0, 800);
+    if (typeof body.pickupAvailable === 'boolean') patch.pickupAvailable = body.pickupAvailable;
+    if (typeof body.dropoffAvailable === 'boolean') patch.dropoffAvailable = body.dropoffAvailable;
+    if (typeof body.minPickupKg === 'number' && Number.isFinite(body.minPickupKg)) {
+      patch.minPickupKg = Math.max(1, Math.min(5000, Math.round(body.minPickupKg)));
+    }
+    if (typeof body.operatingHours === 'string' && body.operatingHours.trim()) {
+      patch.operatingHours = body.operatingHours.trim().slice(0, 80);
+    }
+    if (typeof body.contactPhone === 'string') {
+      patch.contactPhone = body.contactPhone.trim().slice(0, 40);
+    }
+    if (Array.isArray(body.rates) && body.rates.length > 0) {
+      const validRates = body.rates
+        .map((r: unknown) => {
+          const item = r as Partial<RecyclingMaterialRate>;
+          const material = (VALID_RECYCLE_MATERIALS as string[]).includes(String(item.material))
+            ? (item.material as RecycleMaterial)
+            : null;
+          const pricePerKg = Number(item.pricePerKg);
+          const minKg = Math.max(1, Math.min(1000, Number(item.minKg) || 2));
+          if (!material || !Number.isFinite(pricePerKg) || pricePerKg <= 0) return null;
+          return { material, pricePerKg: Number(pricePerKg.toFixed(2)), minKg: Math.round(minKg) };
+        })
+        .filter((r: RecyclingMaterialRate | null): r is RecyclingMaterialRate => Boolean(r));
+      if (validRates.length > 0) patch.rates = validRates;
+    }
+
+    const updated = recyclingStore.updateCompany(id, patch);
+    res.json(updated ? toPublicCompany(updated, authUser) : null);
+  });
+
+  app.delete('/api/recycling/companies/:id', async (req, res) => {
+    const authUser = await getAuthenticatedUser(req, userStore);
+    if (!authUser) {
+      res.status(401).json({ error: 'Please sign in to remove a recycling business.' });
+      return;
+    }
+    const { id } = req.params;
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(id)) {
+      res.status(400).json({ error: 'Invalid company identifier.' });
+      return;
+    }
+    const existing = recyclingStore.getCompanyById(id);
+    if (!existing) {
+      res.status(404).json({ error: 'Recycling business not found.' });
+      return;
+    }
+    if (!existing.ownerId || existing.ownerId !== authUser.id) {
+      res.status(403).json({ error: 'Only the business owner can remove this profile.' });
+      return;
+    }
+    recyclingStore.deleteCompany(id);
+    res.json({ ok: true, id });
+  });
+
+  app.get('/api/recycling/listings', async (req, res) => {
+    const authUser = await getAuthenticatedUser(req, userStore);
+    const listings = recyclingStore.getListings().map((l) => toPublicListing(l, authUser));
+    res.json(listings);
+  });
+
+  app.post('/api/recycling/listings', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      if (!authUser) {
+        res.status(401).json({ error: 'Please sign in to list recyclables for sale.' });
+        return;
+      }
+
+      const body = req.body ?? {};
+      const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
+      const description =
+        typeof body.description === 'string' ? body.description.trim().slice(0, 800) : '';
+      const material = (VALID_RECYCLE_MATERIALS as string[]).includes(String(body.material))
+        ? (body.material as RecycleMaterial)
+        : 'PET Plastics';
+      const weightKg = Number(body.weightKg);
+      const askingPriceRaw =
+        body.askingPricePerKg !== undefined && body.askingPricePerKg !== ''
+          ? Number(body.askingPricePerKg)
+          : undefined;
+      const askingPricePerKg =
+        askingPriceRaw !== undefined && Number.isFinite(askingPriceRaw) && askingPriceRaw > 0
+          ? Number(askingPriceRaw.toFixed(2))
+          : undefined;
+      const currency =
+        typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency.trim())
+          ? body.currency.trim()
+          : 'USD';
+      const pickupPreference =
+        body.pickupPreference === 'pickup_requested' ||
+        body.pickupPreference === 'can_drop_off' ||
+        body.pickupPreference === 'either'
+          ? body.pickupPreference
+          : 'either';
+      const address = typeof body.address === 'string' ? body.address.trim().slice(0, 240) : '';
+      const neighborhood =
+        typeof body.neighborhood === 'string' && body.neighborhood.trim()
+          ? body.neighborhood.trim().slice(0, 120)
+          : 'Local Area';
+      const lat = Number(body.lat);
+      const lng = Number(body.lng);
+
+      if (
+        !title ||
+        !Number.isFinite(weightKg) ||
+        weightKg < 1 ||
+        weightKg > 50000 ||
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180
+      ) {
+        res.status(400).json({
+          error: 'Title, estimated weight (kg), and valid pickup/drop-off coordinates are required.',
+        });
+        return;
+      }
+
+      let targetCompanyId: string | undefined;
+      let targetCompanyName: string | undefined;
+      if (typeof body.targetCompanyId === 'string' && body.targetCompanyId.trim()) {
+        const matchedCompany = recyclingStore.getCompanyById(body.targetCompanyId.trim());
+        if (matchedCompany) {
+          targetCompanyId = matchedCompany.id;
+          targetCompanyName = matchedCompany.name;
+        }
+      }
+
+      const defaultPhoto =
+        material === 'Cardboard & Paper'
+          ? '/src/assets/images/home_cardboard_paper_1796477925708.jpg'
+          : material === 'Scrap Metal' || material === 'E-Waste'
+          ? '/src/assets/images/recycle_metal_ewaste_1796477925249.jpg'
+          : '/src/assets/images/home_sorted_plastics_1796477925798.jpg';
+
+      const photoUrl = sanitizeImageInput(body.photoUrl, defaultPhoto);
+
+      const listing: RecyclableListing = {
+        id: `lot-${crypto.randomUUID().slice(0, 8)}`,
+        title,
+        description: description || 'Sorted household recyclables clean, dry, and ready for collection.',
+        material,
+        weightKg: Number(weightKg.toFixed(1)),
+        askingPricePerKg,
+        currency,
+        pickupPreference,
+        address: address || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+        neighborhood,
+        lat,
+        lng,
+        photoUrl,
+        sellerName: authUser.displayName,
+        ownerId: authUser.id,
+        targetCompanyId,
+        targetCompanyName,
+        status: 'available',
+        offers: [],
+        createdAt: new Date().toISOString(),
+      };
+
+      const created = recyclingStore.createListing(listing);
+      res.status(201).json(toPublicListing(created, authUser));
+    } catch (error) {
+      console.error('POST /api/recycling/listings failed:', error);
+      res.status(500).json({ error: 'Unable to publish recyclables listing.' });
+    }
+  });
+
+  app.post('/api/recycling/listings/:id/offers', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      if (!authUser) {
+        res.status(401).json({ error: 'Please sign in to submit a buy offer.' });
+        return;
+      }
+
+      const { id } = req.params;
+      if (!/^[a-zA-Z0-9_-]{3,80}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid listing identifier.' });
+        return;
+      }
+
+      const listing = recyclingStore.getListingById(id);
+      if (!listing) {
+        res.status(404).json({ error: 'Recyclables listing not found.' });
+        return;
+      }
+      if (listing.status !== 'available') {
+        res.status(409).json({ error: 'This batch already has an accepted buyer.' });
+        return;
+      }
+      if (listing.ownerId && listing.ownerId === authUser.id) {
+        res.status(400).json({ error: 'You cannot place a buy offer on your own listing.' });
+        return;
+      }
+
+      const body = req.body ?? {};
+      const pricePerKg = Number(body.pricePerKg);
+      const pickupWindow =
+        typeof body.pickupWindow === 'string' && body.pickupWindow.trim()
+          ? body.pickupWindow.trim().slice(0, 120)
+          : 'Flexible this week';
+      const message = typeof body.message === 'string' ? body.message.trim().slice(0, 400) : '';
+
+      if (!Number.isFinite(pricePerKg) || pricePerKg <= 0 || pricePerKg > 10000) {
+        res.status(400).json({ error: 'Please enter a valid offer price per kg.' });
+        return;
+      }
+
+      let companyId: string | undefined;
+      let companyName = authUser.displayName;
+      if (typeof body.companyId === 'string' && body.companyId.trim()) {
+        const company = recyclingStore.getCompanyById(body.companyId.trim());
+        if (company) {
+          companyId = company.id;
+          companyName = company.name;
+        }
+      } else if (typeof body.companyName === 'string' && body.companyName.trim()) {
+        companyName = body.companyName.trim().slice(0, 100);
+      }
+
+      const offer: RecyclableOffer = {
+        id: `off-${crypto.randomUUID().slice(0, 8)}`,
+        companyId,
+        companyName,
+        buyerUserId: authUser.id,
+        pricePerKg: Number(pricePerKg.toFixed(2)),
+        totalOfferAmount: Number((pricePerKg * listing.weightKg).toFixed(2)),
+        currency: listing.currency,
+        pickupWindow,
+        message: message || 'Ready to weigh and pay upon collection or drop-off.',
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+      };
+
+      const updated = recyclingStore.addOffer(id, offer);
+      res.status(201).json(updated ? toPublicListing(updated, authUser) : null);
+    } catch (error) {
+      console.error('POST /api/recycling/listings/:id/offers failed:', error);
+      res.status(500).json({ error: 'Unable to submit purchase offer.' });
+    }
+  });
+
+  app.patch('/api/recycling/listings/:id', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      if (!authUser) {
+        res.status(401).json({ error: 'Please sign in to update this recyclables listing.' });
+        return;
+      }
+
+      const { id } = req.params;
+      if (!/^[a-zA-Z0-9_-]{3,80}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid listing identifier.' });
+        return;
+      }
+
+      const listing = recyclingStore.getListingById(id);
+      if (!listing) {
+        res.status(404).json({ error: 'Recyclables listing not found.' });
+        return;
+      }
+
+      const action = req.body?.action;
+      if (action === 'accept_offer') {
+        if (!listing.ownerId || listing.ownerId !== authUser.id) {
+          res.status(403).json({ error: 'Only the homeowner who listed this batch can accept an offer.' });
+          return;
+        }
+        const offerId = typeof req.body?.offerId === 'string' ? req.body.offerId.trim() : '';
+        if (!offerId) {
+          res.status(400).json({ error: 'Offer identifier is required.' });
+          return;
+        }
+        const updated = recyclingStore.acceptOffer(id, offerId);
+        if (!updated) {
+          res.status(404).json({ error: 'Offer not found on this listing.' });
+          return;
+        }
+        res.json(toPublicListing(updated, authUser));
+        return;
+      }
+
+      if (action === 'mark_collected') {
+        const isSeller = Boolean(listing.ownerId && listing.ownerId === authUser.id);
+        const acceptedOffer = listing.offers.find((o) => o.id === listing.acceptedOfferId);
+        const isAcceptedBuyer = Boolean(
+          acceptedOffer?.buyerUserId && acceptedOffer.buyerUserId === authUser.id
+        );
+        if (!isSeller && !isAcceptedBuyer) {
+          res.status(403).json({
+            error: 'Only the seller or accepted recycling buyer can confirm collection and payout.',
+          });
+          return;
+        }
+        const updated = recyclingStore.markListingCollected(id);
+        res.json(updated ? toPublicListing(updated, authUser) : null);
+        return;
+      }
+
+      res.status(400).json({ error: 'Unsupported listing action.' });
+    } catch (error) {
+      console.error('PATCH /api/recycling/listings/:id failed:', error);
+      res.status(500).json({ error: 'Unable to update recyclables listing.' });
+    }
+  });
+
+  app.delete('/api/recycling/listings/:id', async (req, res) => {
+    const authUser = await getAuthenticatedUser(req, userStore);
+    if (!authUser) {
+      res.status(401).json({ error: 'Please sign in to delete a listing.' });
+      return;
+    }
+    const { id } = req.params;
+    if (!/^[a-zA-Z0-9_-]{3,80}$/.test(id)) {
+      res.status(400).json({ error: 'Invalid listing identifier.' });
+      return;
+    }
+    const listing = recyclingStore.getListingById(id);
+    if (!listing) {
+      res.status(404).json({ error: 'Listing not found.' });
+      return;
+    }
+    if (!listing.ownerId || listing.ownerId !== authUser.id) {
+      res.status(403).json({ error: 'Only the homeowner seller can delete this listing.' });
+      return;
+    }
+    recyclingStore.deleteListing(id);
+    res.json({ ok: true, id });
+  });
+
+  // Community & Recycling Articles API
+  app.get('/api/articles', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      const articles = await articleStore.getArticles();
+      res.json(articles.map((a) => toPublicArticle(a, authUser)));
+    } catch (error) {
+      console.error('GET /api/articles failed:', error);
+      res.status(500).json({ error: 'Unable to load articles right now.' });
+    }
+  });
+
+  app.post('/api/articles', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      if (!authUser) {
+        res.status(401).json({ error: 'Please sign in to publish an article.' });
+        return;
+      }
+
+      const body = req.body ?? {};
+      const title = typeof body.title === 'string' ? body.title.trim().slice(0, 140) : '';
+      const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 320) : '';
+      const topic = normalizeArticleTopic(body.topic);
+      const articleBody =
+        typeof body.body === 'string' ? body.body.trim().slice(0, 12000) : '';
+
+      if (title.length < 5) {
+        res.status(400).json({ error: 'Please enter a headline of at least 5 characters.' });
+        return;
+      }
+      if (summary.length < 15) {
+        res.status(400).json({ error: 'Please provide a short summary (at least 15 characters).' });
+        return;
+      }
+      if (articleBody.length < 40) {
+        res.status(400).json({ error: 'Please write at least 40 characters for the article body.' });
+        return;
+      }
+
+      const keyTakeaways = Array.isArray(body.keyTakeaways)
+        ? body.keyTakeaways
+            .filter((item: unknown): item is string => typeof item === 'string')
+            .map((item: string) => item.trim().slice(0, 180))
+            .filter(Boolean)
+            .slice(0, 5)
+        : [];
+
+      const defaultCover =
+        topic === 'homeowners'
+          ? '/src/assets/images/course_home_sorting_1796492325227.jpg'
+          : topic === 'recycling_business'
+          ? '/src/assets/images/course_recycling_hub_1796492326063.jpg'
+          : '/src/assets/images/course_community_leader_1796492327039.jpg';
+
+      const coverUrl = sanitizeImageInput(body.coverUrl, defaultCover);
+
+      const newArticle: CommunityArticle = {
+        id: `art-${crypto.randomUUID().slice(0, 8)}`,
+        title,
+        summary,
+        topic,
+        topicLabel: ARTICLE_TOPIC_LABELS[topic],
+        authorName: authUser.displayName,
+        ownerId: authUser.id,
+        readTimeMinutes: estimateReadTimeMinutes(articleBody, summary),
+        coverUrl,
+        body: articleBody,
+        keyTakeaways,
+        publishedAt: new Date().toISOString(),
+      };
+
+      const created = await articleStore.createArticle(newArticle);
+      res.status(201).json(toPublicArticle(created, authUser));
+    } catch (error) {
+      console.error('POST /api/articles failed:', error);
+      res.status(500).json({ error: 'Unable to publish article right now.' });
+    }
+  });
+
+  app.delete('/api/articles/:id', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      if (!authUser) {
+        res.status(401).json({ error: 'Please sign in to delete your article.' });
+        return;
+      }
+      const { id } = req.params;
+      if (!/^[a-zA-Z0-9_-]{3,80}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid article identifier.' });
+        return;
+      }
+      const existing = await articleStore.getArticleById(id);
+      if (!existing) {
+        res.status(404).json({ error: 'Article not found.' });
+        return;
+      }
+      if (!existing.ownerId || existing.ownerId !== authUser.id) {
+        res.status(403).json({ error: 'Only the author can delete this article.' });
+        return;
+      }
+      await articleStore.deleteArticle(id);
+      res.json({ ok: true, id });
+    } catch (error) {
+      console.error('DELETE /api/articles/:id failed:', error);
+      res.status(500).json({ error: 'Unable to delete article right now.' });
     }
   });
 
@@ -2378,23 +5407,29 @@ async function startServer() {
               };
             }>;
           };
-          const features = (payload.features || []).filter((f) => {
-            const cc = f.properties?.countrycode?.toUpperCase();
-            const country = f.properties?.country?.toLowerCase();
-            return cc === 'ZA' || cc === 'ZAF' || country === 'south africa';
-          });
+          const features = payload.features || [];
           if (features.length > 0) {
             const mapped: GeocodeResult[] = features
-              .map((f) => ({
-                displayName: f.properties?.label || f.properties?.name || query,
-                neighborhood:
-                  f.properties?.neighbourhood ||
-                  f.properties?.locality ||
-                  f.properties?.region ||
-                  'Local Area',
-                lat: Number(f.geometry?.coordinates?.[1]),
-                lng: Number(f.geometry?.coordinates?.[0]),
-              }))
+              .map((f) => {
+                const p = f.properties;
+                const city = p?.locality || p?.region || '';
+                const area = p?.neighbourhood || city || 'Local Area';
+                const composedName = [
+                  p?.name,
+                  p?.neighbourhood && p?.neighbourhood !== p?.name ? p.neighbourhood : undefined,
+                  city && city !== p?.name ? city : undefined,
+                  p?.country,
+                ]
+                  .filter(Boolean)
+                  .join(', ');
+                return {
+                  displayName: p?.label || composedName || query,
+                  neighborhood:
+                    city && area !== city ? `${area}, ${city}` : area,
+                  lat: Number(f.geometry?.coordinates?.[1]),
+                  lng: Number(f.geometry?.coordinates?.[0]),
+                };
+              })
               .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
             res.json(mapped);
             return;
@@ -2406,12 +5441,13 @@ async function startServer() {
     }
 
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=za&limit=5&addressdetails=1&q=${encodeURIComponent(
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(
         query
       )}`;
       const response = await fetch(url, {
         headers: {
           'User-Agent': 'CleanCommons/1.0 (community-cleanup-app)',
+          'Accept-Language': 'en',
           Accept: 'application/json',
         },
       });
@@ -2427,17 +5463,27 @@ async function startServer() {
       }>;
 
       const normalized: GeocodeResult[] = data
-        .map((item) => ({
-          displayName: item.display_name || query,
-          neighborhood:
+        .map((item) => {
+          const area =
             item.address?.neighbourhood ||
             item.address?.suburb ||
+            item.address?.quarter ||
             item.address?.city_district ||
+            item.address?.town ||
+            item.address?.village ||
             item.address?.city ||
-            'Local Area',
-          lat: Number(item.lat),
-          lng: Number(item.lon),
-        }))
+            'Local Area';
+          const city =
+            item.address?.city || item.address?.town || item.address?.village || '';
+          const neighborhoodLabel =
+            city && area.toLowerCase() !== city.toLowerCase() ? `${area}, ${city}` : area;
+          return {
+            displayName: item.display_name || query,
+            neighborhood: neighborhoodLabel,
+            lat: Number(item.lat),
+            lng: Number(item.lon),
+          };
+        })
         .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
 
       res.json(normalized);
@@ -2513,6 +5559,7 @@ async function startServer() {
       const response = await fetch(url, {
         headers: {
           'User-Agent': 'CleanCommons/1.0 (community-cleanup-app)',
+          'Accept-Language': 'en',
           Accept: 'application/json',
         },
       });
@@ -2530,14 +5577,18 @@ async function startServer() {
         address?: Record<string, string>;
       };
       const road = data.address?.road || data.address?.pedestrian || data.address?.park;
-      const city = data.address?.city || data.address?.town || data.address?.village;
-      const shortName = [road, city].filter(Boolean).join(', ');
-      const neighborhood =
+      const area =
         data.address?.neighbourhood ||
         data.address?.suburb ||
-        data.address?.city_district ||
-        city ||
-        'Pinned Zone';
+        data.address?.quarter ||
+        data.address?.city_district;
+      const city = data.address?.city || data.address?.town || data.address?.village;
+      const country = data.address?.country;
+      const shortName = [road, area, city, country].filter(Boolean).join(', ');
+      const neighborhood =
+        area && city && area.toLowerCase() !== city.toLowerCase()
+          ? `${area}, ${city}`
+          : area || city || 'Pinned Zone';
 
       res.json({
         displayName: shortName || data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
@@ -2775,6 +5826,16 @@ async function startServer() {
       isFallback: true,
     };
     res.json(fallback);
+  });
+
+  // Serve MapLibre Web Worker raw (before Vite middleware) so /@vite/client is never injected into Worker scope
+  app.get('/maplibre-gl-worker.mjs', (_req, res) => {
+    const workerPath = path.resolve(
+      process.cwd(),
+      'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs'
+    );
+    res.type('application/javascript; charset=utf-8');
+    res.sendFile(workerPath);
   });
 
   // Frontend Vite / Static Integration

@@ -5,8 +5,21 @@ create table if not exists public.user_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null unique,
   display_name text not null,
+  account_type text not null default 'homeowner',
+  country text,
+  state_province text,
+  suburb text,
+  niche_category text,
+  niche_focus text,
   created_at timestamptz not null default now()
 );
+
+alter table public.user_profiles add column if not exists account_type text not null default 'homeowner';
+alter table public.user_profiles add column if not exists country text;
+alter table public.user_profiles add column if not exists state_province text;
+alter table public.user_profiles add column if not exists suburb text;
+alter table public.user_profiles add column if not exists niche_category text;
+alter table public.user_profiles add column if not exists niche_focus text;
 
 create table if not exists public.cleanup_spots (
   id text primary key,
@@ -194,4 +207,43 @@ drop policy if exists "Public read cleanup photos" on storage.objects;
 create policy "Public read cleanup photos"
   on storage.objects for select
   using (bucket_id = 'cleanup-photos');
+
+-- Community & Recycling Articles table with Row-Level Security
+create table if not exists public.articles (
+  id text primary key,
+  owner_id uuid references auth.users(id) on delete set null,
+  author_name text not null default 'Community Author',
+  title text not null,
+  summary text not null,
+  topic text not null check (topic in ('homeowners', 'recycling_business', 'community')) default 'community',
+  topic_label text not null default 'Community Hosts',
+  read_time_minutes integer not null default 4,
+  cover_url text not null,
+  body text not null,
+  key_takeaways text[] not null default '{}',
+  published_at timestamptz not null default now()
+);
+
+create index if not exists idx_articles_published_at on public.articles (published_at desc);
+create index if not exists idx_articles_topic on public.articles (topic);
+create index if not exists idx_articles_owner_id on public.articles (owner_id);
+
+alter table public.articles enable row level security;
+
+drop policy if exists "Public read articles" on public.articles;
+create policy "Public read articles"
+  on public.articles for select
+  using (true);
+
+drop policy if exists "Authenticated insert own articles" on public.articles;
+create policy "Authenticated insert own articles"
+  on public.articles for insert
+  to authenticated
+  with check (auth.uid() = owner_id);
+
+drop policy if exists "Owner delete articles" on public.articles;
+create policy "Owner delete articles"
+  on public.articles for delete
+  to authenticated
+  using (auth.uid() = owner_id);
 
