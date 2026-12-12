@@ -6,9 +6,8 @@ import {
   Marker,
   NavigationControl,
   Popup,
-  setWorkerUrl,
 } from 'maplibre-gl';
-import type { GeoJSONSource, MapMouseEvent, StyleSpecification } from 'maplibre-gl';
+import type { GeoJSONSource, MapMouseEvent } from 'maplibre-gl';
 import {
   ChevronDown,
   Crosshair,
@@ -28,8 +27,14 @@ import type {
   RouteResult,
 } from '../types';
 import { api } from '../api/client';
+import {
+  FALLBACK_RASTER_STYLE,
+  LIBERTY_STYLE_URL,
+  ensureMapLibreWorker,
+  supportsWebGL,
+} from '../utils/mapConfig';
 
-setWorkerUrl('/maplibre-gl-worker.mjs');
+ensureMapLibreWorker();
 
 export interface SearchedSuburbPin {
   lat: number;
@@ -79,33 +84,6 @@ type GeoJSONData = Parameters<GeoJSONSource['setData']>[0];
 const EMPTY_FEATURE_COLLECTION: GeoJSONData = {
   type: 'FeatureCollection',
   features: [],
-};
-
-const LIBERTY_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
-
-const FALLBACK_RASTER_STYLE: StyleSpecification = {
-  version: 8,
-  projection: { type: 'mercator' },
-  sources: {
-    osm: {
-      type: 'raster',
-      tiles: [
-        'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-        'https://b.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-        'https://c.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-      ],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: '&copy; OpenStreetMap contributors, Humanitarian OpenStreetMap Team',
-    },
-  },
-  layers: [
-    {
-      id: 'basemap-fallback',
-      type: 'raster',
-      source: 'osm',
-    },
-  ],
 };
 
 function ensureOverlayLayers(map: MapLibreMap) {
@@ -342,14 +320,6 @@ function createCirclePolygon(
   };
 }
 
-function supportsWebGL(): boolean {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 export function CleanupMap({
   spots,
@@ -1358,7 +1328,7 @@ export function CleanupMap({
       </div>
 
       {/* Compact legend at bottom left */}
-      <div className="absolute bottom-4 left-4 z-20 bg-white/95 backdrop-blur-sm border border-[#DCE7CE] rounded-full px-4 py-2 shadow-sm hidden sm:flex items-center gap-4 text-xs text-[#111512]">
+      <div className="absolute bottom-24 md:bottom-4 left-4 z-20 bg-white/95 backdrop-blur-sm border border-[#DCE7CE] rounded-full px-4 py-2 shadow-sm hidden sm:flex items-center gap-4 text-xs text-[#111512]">
         <span className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#1D4ED8] inline-block" aria-hidden="true" />
           Jobs

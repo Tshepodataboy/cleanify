@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  CalendarPlus,
   Camera,
   CheckCircle2,
   ChevronDown,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { AuthUser, CleanupEvent, CleanupSpot, RouteProfile, RouteResult } from '../types';
 import { ResilientImage } from './ResilientImage';
+import { MobileSwipeMediaMap } from './MobileSwipeMediaMap';
 import { compressImageFile } from '../utils/imageCompress';
 import { inferGlobalLocation } from '../utils/location';
 import {
@@ -39,7 +39,7 @@ interface SpotDetailDrawerProps {
   onRequestRoute: (spot: CleanupSpot, profile: RouteProfile) => void;
   onClearRoute: () => void;
   onViewRouteOnMap?: () => void;
-  onHostEventForSpot: (spot: CleanupSpot) => void;
+  onViewOnFullMap?: () => void;
   onViewEventOnBoard: (eventId: string) => void;
   onUpdateStatus: (
     spotId: string,
@@ -63,7 +63,7 @@ export function SpotDetailDrawer({
   onRequestRoute,
   onClearRoute,
   onViewRouteOnMap,
-  onHostEventForSpot,
+  onViewOnFullMap,
   onViewEventOnBoard,
   onUpdateStatus,
   onDeleteSpot,
@@ -160,15 +160,30 @@ export function SpotDetailDrawer({
 
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-5 space-y-5">
-        {/* Photo with optional Before / After switcher */}
+        {/* Photo (swipe left on mobile for same-sized map preview) */}
         <div className="space-y-2">
-          <div className="aspect-4/3 w-full rounded-2xl overflow-hidden border border-[#DCE7CE] bg-[#F4F8EE]">
+          <MobileSwipeMediaMap
+            lat={spot.lat}
+            lng={spot.lng}
+            title={spot.title}
+            pinKind="spot"
+            spotPinColor={
+              spot.status === 'cleaned'
+                ? '#28643E'
+                : spot.status === 'scheduled'
+                ? '#111512'
+                : spot.priority === 'high'
+                ? '#D96D20'
+                : '#C69224'
+            }
+            onOpenFullMap={onViewOnFullMap}
+          >
             <ResilientImage
               src={displayedPhoto}
               alt={`${spot.title} (${photoView} photo)`}
               fallbackLabel={spot.title}
             />
-          </div>
+          </MobileSwipeMediaMap>
 
           {spot.afterPhotoUrl && (
             <div className="grid grid-cols-2 gap-1 p-1 bg-[#F4F8EE] border border-[#DCE7CE] rounded-full">
@@ -241,17 +256,6 @@ export function SpotDetailDrawer({
               <ThumbsUp className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
               <span>Priority Vote ({spot.upvotes})</span>
             </button>
-
-            {spot.status !== 'cleaned' && (
-              <button
-                type="button"
-                onClick={() => onHostEventForSpot(spot)}
-                className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#28643E] hover:bg-[#1F5132] rounded-full transition-colors cursor-pointer"
-              >
-                <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Organize Cleanup</span>
-              </button>
-            )}
 
             {spot.isOwner && (
               <>

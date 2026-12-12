@@ -8,18 +8,16 @@ import {
   MapPin,
   ShieldCheck,
   Sparkles,
+  UserCheck,
 } from 'lucide-react';
-import type { AuthSessionResponse, NicheCategoryId } from '../types';
+import type { AuthSessionResponse, AuthUser, NicheCategoryId } from '../types';
 import { api } from '../api/client';
 import {
   COUNTRY_OPTIONS,
   getCitiesForState,
   getStatesForCountry,
 } from '../constants/locationOptions';
-import {
-  NICHE_FOCUS_CATEGORIES,
-  mapNicheToAccountType,
-} from '../constants/nicheFocus';
+import { NICHE_FOCUS_CATEGORIES } from '../constants/nicheFocus';
 import {
   BotanicalWaveBackdrop,
   EcoBinIllustration,
@@ -57,6 +55,7 @@ export function WelcomeAuthView({
   const [country, setCountry] = useState('');
   const [stateProvince, setStateProvince] = useState('');
   const [city, setCity] = useState('');
+  const [useLocationAsDefaultFilter, setUseLocationAsDefaultFilter] = useState(false);
 
   // Page 3: Niche Focus
   const [nicheCategory, setNicheCategory] = useState<NicheCategoryId>('waste_generators');
@@ -71,6 +70,7 @@ export function WelcomeAuthView({
     if (!registeredSession) {
       setStep(initialStep);
       setRegisterPage(1);
+      setUseLocationAsDefaultFilter(false);
       setError(null);
     }
   }, [initialStep, registeredSession]);
@@ -130,6 +130,7 @@ export function WelcomeAuthView({
         email: trimmedEmail,
         password,
         displayName: displayName.trim(),
+        accountType: 'community_member',
       });
       if (!session?.token || !session?.user?.id) {
         session = await api.auth.login({
@@ -182,6 +183,7 @@ export function WelcomeAuthView({
           country: country.trim(),
           stateProvince: stateProvince.trim(),
           suburb: city.trim(),
+          useLocationAsDefaultFilter,
         },
         registeredSession.token
       );
@@ -241,15 +243,15 @@ export function WelcomeAuthView({
 
     setSubmitting(true);
     try {
-      const mappedAccountType = mapNicheToAccountType(nicheCategory, nicheFocus);
       const updatedSession = await api.auth.updateProfile(
         {
-          accountType: mappedAccountType,
+          accountType: 'community_member',
           country: country.trim(),
           stateProvince: stateProvince.trim(),
           suburb: city.trim(),
           nicheCategory,
           nicheFocus,
+          useLocationAsDefaultFilter,
         },
         registeredSession.token
       );
@@ -299,7 +301,7 @@ export function WelcomeAuthView({
   };
 
   return (
-    <div className="min-h-dvh w-full bg-[#B5D294] flex flex-col md:block relative overflow-x-hidden md:h-dvh md:overflow-hidden">
+    <div className="auth-no-scrollbars flex-1 min-h-0 w-full bg-[#B5D294] flex flex-col md:block relative overflow-y-auto overflow-x-hidden no-scrollbar md:overflow-hidden">
       {/* Visual Stage: Alternates smoothly opposite the Form Card on every page */}
       <div
         className={`relative z-10 flex flex-col items-center justify-between px-6 overflow-hidden bg-[#B5D294] shrink-0 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform md:absolute md:inset-y-0 md:left-0 md:w-[60%] md:py-10 lg:py-12 md:px-10 lg:px-12 ${
@@ -393,7 +395,7 @@ export function WelcomeAuthView({
 
       {/* Crisp White Curved Form Card: Smoothly glides Left / Right per page */}
       <div
-        className={`relative z-20 flex-1 bg-white flex flex-col justify-between px-6 sm:px-9 lg:px-11 py-7 md:py-9 overflow-y-auto transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform md:absolute md:inset-y-0 md:left-0 md:w-[45%] rounded-t-[36px] md:rounded-t-none shadow-[0_-10px_35px_-12px_rgba(17,21,18,0.12)] ${
+        className={`relative z-20 flex-1 bg-white flex flex-col justify-between px-6 sm:px-9 lg:px-11 py-7 md:py-9 overflow-y-auto no-scrollbar transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform md:absolute md:inset-y-0 md:left-0 md:w-[45%] rounded-t-[36px] md:rounded-t-none shadow-[0_-10px_35px_-12px_rgba(17,21,18,0.12)] ${
           formOnLeft
             ? 'md:translate-x-0 md:rounded-r-[40px] md:rounded-l-none md:shadow-[12px_0_36px_-14px_rgba(17,21,18,0.12)]'
             : 'md:translate-x-[122.222222%] md:rounded-l-[40px] md:rounded-r-none md:shadow-[-12px_0_36px_-14px_rgba(17,21,18,0.12)]'
@@ -840,12 +842,42 @@ export function WelcomeAuthView({
                     </div>
                   </div>
 
-                  <div className="p-3 rounded-2xl bg-[#F4F8EE] border border-[#DCE7CE] flex items-center gap-2 text-[11px] text-[#3E4D3C]">
-                    <MapPin className="w-4 h-4 text-[#28643E] shrink-0" aria-hidden="true" />
-                    <span>
-                      Used to prioritize nearby cleanup drives, drop-off points, and collection requests.
+                  <label
+                    htmlFor="reg-default-location-filter"
+                    className={`p-3 rounded-2xl border flex items-start gap-2.5 cursor-pointer transition-colors select-none ${
+                      useLocationAsDefaultFilter
+                        ? 'bg-[#EAF4DF] border-[#28643E]'
+                        : 'bg-[#F4F8EE] border-[#DCE7CE] hover:border-[#A9C689]'
+                    }`}
+                  >
+                    <input
+                      id="reg-default-location-filter"
+                      type="checkbox"
+                      checked={useLocationAsDefaultFilter}
+                      onChange={(e) => setUseLocationAsDefaultFilter(e.target.checked)}
+                      className="sr-only"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`w-[18px] h-[18px] mt-0.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                        useLocationAsDefaultFilter
+                          ? 'bg-[#28643E] border-[#28643E] text-white'
+                          : 'bg-white border-[#9BB589]'
+                      }`}
+                    >
+                      {useLocationAsDefaultFilter && <Check className="w-3 h-3" strokeWidth={3} />}
                     </span>
-                  </div>
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111512]">
+                        <MapPin className="w-3.5 h-3.5 text-[#28643E] shrink-0" aria-hidden="true" />
+                        <span>Use this location as my default filter</span>
+                      </span>
+                      <span className="block text-[11px] text-[#4D5E4E] leading-snug">
+                        Filter Map pins and Notifications to{' '}
+                        {city && country ? `${city}, ${country}` : country || 'your selected area'} automatically.
+                      </span>
+                    </span>
+                  </label>
 
                   <button
                     type="submit"
@@ -861,7 +893,7 @@ export function WelcomeAuthView({
               {/* CREATE ACCOUNT STEP 3: 6 Waste & Recycling Niche Categories */}
               {step === 'register' && registerPage === 3 && (
                 <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-                  <div className="space-y-2 max-h-[44vh] overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-[44vh] overflow-y-auto no-scrollbar pr-1">
                     {NICHE_FOCUS_CATEGORIES.map((category) => {
                       const isSelected = nicheCategory === category.id;
                       return (
@@ -970,6 +1002,120 @@ export function WelcomeAuthView({
         <div className="max-w-sm mx-auto w-full pt-4 flex items-center justify-center gap-1.5 text-[11px] text-[#5E6B5C]">
           <ShieldCheck className="w-3.5 h-3.5 text-[#28643E] shrink-0" aria-hidden="true" />
           <span>Row-Level Security protects your spots, RSVPs, and rosters</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface LogoutConfirmViewProps {
+  currentUser: AuthUser | null;
+  loggingOut: boolean;
+  onConfirmLogout: () => void;
+  onCancel: () => void;
+}
+
+export function LogoutConfirmView({
+  currentUser,
+  loggingOut,
+  onConfirmLogout,
+  onCancel,
+}: LogoutConfirmViewProps) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="logout-confirm-title"
+      className="auth-no-scrollbars flex-1 min-h-0 w-full bg-[#B5D294] flex flex-col md:block relative overflow-y-auto overflow-x-hidden no-scrollbar md:overflow-hidden"
+    >
+      {/* Visual Stage: Matches Login Form layout (Right on Desktop, Top on Mobile) */}
+      <div className="relative z-10 flex flex-col items-center justify-between px-6 overflow-hidden bg-[#B5D294] shrink-0 pt-6 pb-4 md:absolute md:inset-y-0 md:left-0 md:w-[60%] md:py-10 lg:py-12 md:translate-x-[66.666667%] md:pl-[7%] md:pr-8">
+        <BotanicalWaveBackdrop className="absolute inset-0 w-full h-full" />
+
+        <div className="cc-auth-reveal relative z-10 text-center max-w-md mx-auto space-y-2">
+          <p className="text-xs font-semibold tracking-wide text-[#28643E]">
+            Eco&amp;Clean · Member Session
+          </p>
+          <h1 className="font-display text-2xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-[#111512] leading-[1.12] [text-wrap:balance]">
+            Heading out for <span className="text-[#28643E]">now</span>?
+          </h1>
+        </div>
+
+        <div className="relative z-10 my-3 sm:my-4 md:my-auto flex items-center justify-center">
+          <div className="cc-visual-swap flex items-center justify-center">
+            <EcoSkipTruckIllustration className="w-44 h-44 sm:w-56 sm:h-56 md:w-72 md:h-72 lg:w-88 lg:h-88 drop-shadow-sm" />
+          </div>
+        </div>
+
+        <p className="hidden md:block relative z-10 text-xs font-medium text-[#1E3B25]/85 text-center max-w-md">
+          You can sign back in anytime to manage your listed companies, cleanup jobs, reported spots,
+          or recyclable listings.
+        </p>
+      </div>
+
+      {/* Crisp White Curved Card: Matches Login Form Panel */}
+      <div className="relative z-20 flex-1 bg-white flex flex-col justify-between px-6 sm:px-9 lg:px-11 py-7 md:py-9 overflow-y-auto no-scrollbar md:absolute md:inset-y-0 md:left-0 md:w-[45%] rounded-t-[36px] md:rounded-t-none md:translate-x-0 md:rounded-r-[40px] md:rounded-l-none shadow-[0_-10px_35px_-12px_rgba(17,21,18,0.12)] md:shadow-[12px_0_36px_-14px_rgba(17,21,18,0.12)]">
+        <div className="w-full max-w-sm mx-auto my-auto space-y-5">
+          <div className="cc-auth-reveal space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={onCancel}
+                className="inline-flex items-center gap-1.5 py-1.5 pr-3 text-xs font-semibold text-[#5E6B5C] hover:text-[#111512] disabled:opacity-50 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                <span>Back</span>
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <h2
+                id="logout-confirm-title"
+                className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#111512]"
+              >
+                Sign out of <span className="text-[#4E8C56]">Eco&amp;Clean</span>?
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5E6B5C] leading-relaxed">
+                You&apos;ll need to sign back in to manage your listed companies, cleanup jobs,
+                reported spots, or recyclable listings.
+              </p>
+            </div>
+
+            {currentUser && (
+              <div className="p-3 bg-[#F4F8EE] border border-[#C8D7B2] rounded-2xl text-xs text-[#1E3B25] flex items-center gap-2.5">
+                <UserCheck className="w-4 h-4 text-[#28643E] shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#111512] truncate">
+                    Signed in as {currentUser.displayName}
+                  </p>
+                  {currentUser.email && (
+                    <p className="text-[11px] text-[#5E6B5C] truncate">{currentUser.email}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-3 pt-1">
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={onConfirmLogout}
+                className="w-full h-12 rounded-full bg-[#111512] hover:bg-[#232A25] active:scale-[0.99] disabled:opacity-60 text-white text-sm font-semibold transition-all cursor-pointer shadow-sm"
+              >
+                {loggingOut ? 'Signing out...' : 'Sign Out'}
+              </button>
+
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={onCancel}
+                className="w-full h-12 rounded-full bg-white hover:bg-[#F4F8EE] active:scale-[0.99] disabled:opacity-50 text-[#111512] border border-[#C8D7B2] text-sm font-semibold transition-all cursor-pointer"
+              >
+                Stay Signed In
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

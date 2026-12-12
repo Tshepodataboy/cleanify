@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   BookOpen,
   Building2,
   CalendarPlus,
   Check,
+  CheckCircle2,
   ChevronDown,
+  Clock,
   Edit3,
   Flag,
   LogOut,
@@ -18,6 +21,7 @@ import {
 } from 'lucide-react';
 import type {
   AuthUser,
+  BusinessApplication,
   CleanupEvent,
   CleanupSpot,
   CommunityArticle,
@@ -31,7 +35,11 @@ import {
   getCitiesForState,
   getStatesForCountry,
 } from '../constants/locationOptions';
-import { NICHE_FOCUS_CATEGORIES } from '../constants/nicheFocus';
+import {
+  NICHE_FOCUS_CATEGORIES,
+  getBusinessSetupLabel,
+  getBusinessTypeLabel,
+} from '../constants/nicheFocus';
 import { BotanicalWaveBackdrop, EcoAvatarIllustration } from './EcoIllustrations';
 import {
   formatRelativeTime,
@@ -49,6 +57,7 @@ export interface ProfileUpdatePayload {
   suburb?: string;
   nicheCategory?: NicheCategoryId;
   nicheFocus?: string;
+  useLocationAsDefaultFilter?: boolean;
 }
 
 interface ProfileViewProps {
@@ -58,8 +67,10 @@ interface ProfileViewProps {
   companies: RecyclingCompany[];
   listings: RecyclableListing[];
   articles: CommunityArticle[];
+  businessApplication: BusinessApplication | null;
   onUpdateProfile: (payload: ProfileUpdatePayload) => Promise<void>;
   onOpenSellModal: () => void;
+  onOpenBusinessApplication: () => void;
   onOpenRegisterCompany: () => void;
   onOpenRecycleMarket: () => void;
   onOpenReportModal: () => void;
@@ -72,28 +83,6 @@ interface ProfileViewProps {
 
 type ProfileSectionTab = 'overview' | 'jobs' | 'spots' | 'recycling' | 'articles';
 
-const ROLE_OPTIONS: { id: UserAccountType; label: string; description: string }[] = [
-  {
-    id: 'homeowner',
-    label: 'Homeowner',
-    description: 'Sell sorted recyclables and report neighborhood litter spots',
-  },
-  {
-    id: 'recycling_business',
-    label: 'Recycling Business',
-    description: 'List buy-back rates, bid on recyclable lots, and arrange pickups',
-  },
-  {
-    id: 'community_member',
-    label: 'Community Member',
-    description: 'Join or host local cleanup jobs and publish field guides',
-  },
-];
-
-function getRoleLabel(role: UserAccountType): string {
-  return ROLE_OPTIONS.find((item) => item.id === role)?.label || 'Community Member';
-}
-
 export function ProfileView({
   currentUser,
   spots,
@@ -101,8 +90,10 @@ export function ProfileView({
   companies,
   listings,
   articles,
+  businessApplication,
   onUpdateProfile,
   onOpenSellModal,
+  onOpenBusinessApplication,
   onOpenRegisterCompany,
   onOpenRecycleMarket,
   onOpenReportModal,
@@ -115,10 +106,10 @@ export function ProfileView({
   const [sectionTab, setSectionTab] = useState<ProfileSectionTab>('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [editing, setEditing] = useState(false);
+  const [memberInfoOpen, setMemberInfoOpen] = useState(false);
 
   // Editable Profile State
   const [displayName, setDisplayName] = useState(currentUser.displayName);
-  const [accountType, setAccountType] = useState<UserAccountType>(currentUser.accountType);
   const [country, setCountry] = useState(currentUser.country || '');
   const [stateProvince, setStateProvince] = useState(currentUser.stateProvince || '');
   const [city, setCity] = useState(currentUser.suburb || '');
@@ -128,6 +119,9 @@ export function ProfileView({
   const [nicheFocus, setNicheFocus] = useState(
     currentUser.nicheFocus || NICHE_FOCUS_CATEGORIES[0].subOptions[0]
   );
+  const [useLocationAsDefaultFilter, setUseLocationAsDefaultFilter] = useState(
+    Boolean(currentUser.useLocationAsDefaultFilter)
+  );
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -135,12 +129,12 @@ export function ProfileView({
 
   useEffect(() => {
     setDisplayName(currentUser.displayName);
-    setAccountType(currentUser.accountType);
     setCountry(currentUser.country || '');
     setStateProvince(currentUser.stateProvince || '');
     setCity(currentUser.suburb || '');
     setNicheCategory(currentUser.nicheCategory || 'waste_generators');
     setNicheFocus(currentUser.nicheFocus || NICHE_FOCUS_CATEGORIES[0].subOptions[0]);
+    setUseLocationAsDefaultFilter(Boolean(currentUser.useLocationAsDefaultFilter));
   }, [currentUser]);
 
   const ownedSpots = useMemo(() => spots.filter((s) => s.isOwner), [spots]);
@@ -153,6 +147,10 @@ export function ProfileView({
   const ownedCompanies = useMemo(() => companies.filter((c) => c.isOwner), [companies]);
   const ownedListings = useMemo(() => listings.filter((l) => l.isOwner), [listings]);
   const ownedArticles = useMemo(() => articles.filter((a) => a.isOwner), [articles]);
+  const isBusinessRole = currentUser.accountType === 'recycling_business';
+  const canHostJobs = isBusinessRole && ownedCompanies.length > 0;
+  const appStatus = businessApplication?.status || null;
+  const isApprovedBusiness = isBusinessRole || appStatus === 'approved';
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -244,12 +242,12 @@ export function ProfileView({
 
   const handleOpenEdit = () => {
     setDisplayName(currentUser.displayName);
-    setAccountType(currentUser.accountType);
     setCountry(currentUser.country || '');
     setStateProvince(currentUser.stateProvince || '');
     setCity(currentUser.suburb || '');
     setNicheCategory(currentUser.nicheCategory || 'waste_generators');
     setNicheFocus(currentUser.nicheFocus || NICHE_FOCUS_CATEGORIES[0].subOptions[0]);
+    setUseLocationAsDefaultFilter(Boolean(currentUser.useLocationAsDefaultFilter));
     setSaveError(null);
     setSaveSuccess(null);
     setEditing(true);
@@ -290,12 +288,12 @@ export function ProfileView({
     try {
       await onUpdateProfile({
         displayName: displayName.trim(),
-        accountType,
         country: country.trim(),
         stateProvince: stateProvince.trim(),
         suburb: city.trim(),
         nicheCategory,
         nicheFocus: nicheFocus.trim(),
+        useLocationAsDefaultFilter,
       });
       setEditing(false);
       setSaveSuccess('Your profile details have been updated.');
@@ -306,18 +304,11 @@ export function ProfileView({
     }
   };
 
-  const handleQuickRoleSwitch = async (nextRole: UserAccountType) => {
-    if (nextRole === currentUser.accountType || saving) return;
-    setSaving(true);
-    setSaveError(null);
-    setSaveSuccess(null);
-    try {
-      await onUpdateProfile({ accountType: nextRole });
-      setSaveSuccess(`Switched role to ${getRoleLabel(nextRole)}.`);
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Unable to switch role.');
-    } finally {
-      setSaving(false);
+  const handleBusinessActionClick = () => {
+    if (isApprovedBusiness) {
+      onOpenRegisterCompany();
+    } else {
+      onOpenBusinessApplication();
     }
   };
 
@@ -351,10 +342,12 @@ export function ProfileView({
                   {currentUser.displayName}
                 </h1>
                 <p className="text-[11px] sm:text-xs text-[#5E6B5C] truncate">
-                  <span className="font-medium text-[#28643E]">
-                    {getRoleLabel(currentUser.accountType)}
-                  </span>
-                  {locationSummary ? ` · ${locationSummary}` : ` · ${currentUser.email}`}
+                  {isBusinessRole && (
+                    <span className="font-medium text-[#28643E]">
+                      Business{locationSummary || currentUser.email ? ' · ' : ''}
+                    </span>
+                  )}
+                  {locationSummary || currentUser.email}
                 </p>
               </div>
             </div>
@@ -624,32 +617,41 @@ export function ProfileView({
                 </div>
               </div>
 
-              {/* Account Role */}
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#111512]">Account Role</p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {ROLE_OPTIONS.map((role) => {
-                    const active = accountType === role.id;
-                    return (
-                      <button
-                        key={role.id}
-                        type="button"
-                        onClick={() => setAccountType(role.id)}
-                        className={`p-3.5 rounded-2xl border text-left transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#F4F8EE] border-[#28643E]'
-                            : 'bg-white border-[#DCE7CE] hover:border-[#A9C689]'
-                        }`}
-                      >
-                        <p className="text-xs font-bold text-[#111512]">{role.label}</p>
-                        <p className="text-[11px] text-[#5E6B5C] mt-0.5 leading-snug">
-                          {role.description}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <label
+                htmlFor="profile-default-location-filter"
+                className={`p-3.5 rounded-2xl border flex items-start gap-3 cursor-pointer transition-colors select-none ${
+                  useLocationAsDefaultFilter
+                    ? 'bg-[#EAF4DF] border-[#28643E]'
+                    : 'bg-[#F4F8EE] border-[#DCE7CE] hover:border-[#A9C689]'
+                }`}
+              >
+                <input
+                  id="profile-default-location-filter"
+                  type="checkbox"
+                  checked={useLocationAsDefaultFilter}
+                  onChange={(e) => setUseLocationAsDefaultFilter(e.target.checked)}
+                  className="sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`w-[18px] h-[18px] mt-0.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                    useLocationAsDefaultFilter
+                      ? 'bg-[#28643E] border-[#28643E] text-white'
+                      : 'bg-white border-[#9BB589]'
+                  }`}
+                >
+                  {useLocationAsDefaultFilter && <Check className="w-3 h-3" strokeWidth={3} />}
+                </span>
+                <span className="min-w-0 space-y-0.5">
+                  <span className="block text-xs font-semibold text-[#111512]">
+                    Use my location as default filter for Map &amp; Notifications
+                  </span>
+                  <span className="block text-[11px] text-[#4D5E4E]">
+                    Automatically focus Map pins and Notifications on{' '}
+                    {city && country ? `${city}, ${country}` : country || 'your saved area'}.
+                  </span>
+                </span>
+              </label>
 
               {/* Value Chain Niche Focus */}
               <div className="space-y-2.5">
@@ -825,114 +827,293 @@ export function ProfileView({
               )}
 
               {/* Impact Summary Strip */}
-              <div className="pb-5 border-b border-[#E6EEDF] grid grid-cols-2 sm:grid-cols-5 gap-4">
-                <div>
+              <div className="pb-5 border-b border-[#E6EEDF] grid grid-cols-3 sm:grid-cols-6 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setSectionTab('spots')}
+                  className="text-left rounded-xl p-1.5 -m-1.5 hover:bg-[#F4F8EE] transition-colors cursor-pointer"
+                >
                   <p className="font-display text-2xl font-bold tabular-nums text-[#D96D20]">
                     {ownedSpots.length}
                   </p>
                   <p className="text-xs text-[#5E6B5C] mt-0.5">Reported Spots</p>
-                </div>
-                <div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSectionTab('recycling')}
+                  className="text-left rounded-xl p-1.5 -m-1.5 hover:bg-[#F4F8EE] transition-colors cursor-pointer"
+                >
+                  <p className="font-display text-2xl font-bold tabular-nums text-[#111512]">
+                    {ownedCompanies.length}
+                  </p>
+                  <p className="text-xs text-[#5E6B5C] mt-0.5">Listed Companies</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSectionTab('jobs')}
+                  className="text-left rounded-xl p-1.5 -m-1.5 hover:bg-[#F4F8EE] transition-colors cursor-pointer"
+                >
                   <p className="font-display text-2xl font-bold tabular-nums text-[#111512]">
                     {ownedEvents.length}
                   </p>
                   <p className="text-xs text-[#5E6B5C] mt-0.5">Hosted Jobs</p>
-                </div>
-                <div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSectionTab('jobs')}
+                  className="text-left rounded-xl p-1.5 -m-1.5 hover:bg-[#F4F8EE] transition-colors cursor-pointer"
+                >
                   <p className="font-display text-2xl font-bold tabular-nums text-[#28643E]">
                     {joinedEvents.length}
                   </p>
                   <p className="text-xs text-[#5E6B5C] mt-0.5">Joined Jobs</p>
-                </div>
-                <div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSectionTab('recycling')}
+                  className="text-left rounded-xl p-1.5 -m-1.5 hover:bg-[#F4F8EE] transition-colors cursor-pointer"
+                >
                   <p className="font-display text-2xl font-bold tabular-nums text-[#28643E]">
                     {ownedListings.length}
                   </p>
                   <p className="text-xs text-[#5E6B5C] mt-0.5">Recyclable Lots</p>
-                </div>
-                <div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSectionTab('articles')}
+                  className="text-left rounded-xl p-1.5 -m-1.5 hover:bg-[#F4F8EE] transition-colors cursor-pointer"
+                >
                   <p className="font-display text-2xl font-bold tabular-nums text-[#111512]">
                     {ownedArticles.length}
                   </p>
                   <p className="text-xs text-[#5E6B5C] mt-0.5">Published Articles</p>
-                </div>
+                </button>
               </div>
-              {/* Profile Details Table-like Clean Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-display text-base font-bold text-[#111512]">
-                      Member Profile
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={handleOpenEdit}
-                      className="text-xs font-semibold text-[#28643E] hover:text-[#1B4A2D] cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                  </div>
+              {/* Member Information Toggle + Always-Visible Active Account Role */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                <div className="rounded-2xl border border-[#DCE7CE] bg-[#FBFDF8] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setMemberInfoOpen((prev) => !prev)}
+                    aria-expanded={memberInfoOpen}
+                    aria-controls="member-info-panel"
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[#F4F8EE] transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <h2 className="font-display text-sm sm:text-base font-bold text-[#111512]">
+                        Member Information
+                      </h2>
+                      <p className="text-xs text-[#5E6B5C] truncate mt-0.5">
+                        {currentUser.displayName} · {locationSummary || currentUser.email}
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#C8D7B2] text-xs font-semibold text-[#111512] shrink-0">
+                      <span>{memberInfoOpen ? 'Hide' : 'Show'}</span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-[#28643E] transition-transform duration-200 ${
+                          memberInfoOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
 
-                  <dl className="divide-y divide-[#E6EEDF] text-sm">
-                    <div className="py-2.5 flex items-center justify-between gap-4">
-                      <dt className="text-xs text-[#5E6B5C]">Display Name</dt>
-                      <dd className="font-medium text-[#111512] text-right truncate">
-                        {currentUser.displayName}
-                      </dd>
+                  {memberInfoOpen && (
+                    <div
+                      id="member-info-panel"
+                      className="p-4 sm:p-5 bg-white border-t border-[#E6EEDF] space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-display text-sm sm:text-base font-bold text-[#111512]">
+                          Member Profile
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={handleOpenEdit}
+                          className="text-xs font-semibold text-[#28643E] hover:text-[#1B4A2D] cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      </div>
+
+                      <dl className="divide-y divide-[#E6EEDF] text-sm">
+                        <div className="py-2.5 flex items-center justify-between gap-4">
+                          <dt className="text-xs text-[#5E6B5C]">Display Name</dt>
+                          <dd className="font-medium text-[#111512] text-right truncate">
+                            {currentUser.displayName}
+                          </dd>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between gap-4">
+                          <dt className="text-xs text-[#5E6B5C]">Email</dt>
+                          <dd className="font-medium text-[#111512] text-right truncate">
+                            {currentUser.email}
+                          </dd>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between gap-4">
+                          <dt className="text-xs text-[#5E6B5C]">Location</dt>
+                          <dd className="font-medium text-[#111512] text-right truncate">
+                            {locationSummary || 'Not set yet'}
+                          </dd>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between gap-4">
+                          <dt className="text-xs text-[#5E6B5C]">Value Chain Category</dt>
+                          <dd className="font-medium text-[#111512] text-right truncate">
+                            {currentNicheCategoryObj?.title || 'Not set yet'}
+                          </dd>
+                        </div>
+                        <div className="py-2.5 flex items-center justify-between gap-4">
+                          <dt className="text-xs text-[#5E6B5C]">Niche Focus</dt>
+                          <dd className="font-medium text-[#28643E] text-right truncate">
+                            {currentUser.nicheFocus || 'Not set yet'}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
-                    <div className="py-2.5 flex items-center justify-between gap-4">
-                      <dt className="text-xs text-[#5E6B5C]">Email</dt>
-                      <dd className="font-medium text-[#111512] text-right truncate">
-                        {currentUser.email}
-                      </dd>
-                    </div>
-                    <div className="py-2.5 flex items-center justify-between gap-4">
-                      <dt className="text-xs text-[#5E6B5C]">Location</dt>
-                      <dd className="font-medium text-[#111512] text-right truncate">
-                        {locationSummary || 'Not set yet'}
-                      </dd>
-                    </div>
-                    <div className="py-2.5 flex items-center justify-between gap-4">
-                      <dt className="text-xs text-[#5E6B5C]">Value Chain Category</dt>
-                      <dd className="font-medium text-[#111512] text-right truncate">
-                        {currentNicheCategoryObj?.title || 'Not set yet'}
-                      </dd>
-                    </div>
-                    <div className="py-2.5 flex items-center justify-between gap-4">
-                      <dt className="text-xs text-[#5E6B5C]">Niche Focus</dt>
-                      <dd className="font-medium text-[#28643E] text-right truncate">
-                        {currentUser.nicheFocus || 'Not set yet'}
-                      </dd>
-                    </div>
-                  </dl>
+                  )}
                 </div>
 
-                {/* Role Switcher & Security Note */}
+                {/* Business Application Status & Account Role */}
                 <div className="space-y-4">
-                  <div className="space-y-2">
-                    <h2 className="font-display text-base font-bold text-[#111512]">
-                      Active Account Role
-                    </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {ROLE_OPTIONS.map((role) => {
-                        const isActive = currentUser.accountType === role.id;
-                        return (
-                          <button
-                            key={role.id}
-                            type="button"
-                            disabled={saving}
-                            onClick={() => handleQuickRoleSwitch(role.id)}
-                            className={`h-10 px-3 rounded-full text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap ${
-                              isActive
-                                ? 'bg-[#28643E] text-white border-[#28643E]'
-                                : 'bg-[#F4F8EE] text-[#111512] border-[#C8D7B2] hover:bg-[#EAF3DD]'
-                            }`}
-                          >
-                            {role.label}
-                          </button>
-                        );
-                      })}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="font-display text-base font-bold text-[#111512]">
+                        Active Account Role
+                      </h2>
+                      {isBusinessRole && ownedCompanies.length > 0 ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#28643E]">
+                          <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                          <span>Business</span>
+                        </span>
+                      ) : appStatus === 'approved' ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#28643E]">
+                          <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                          <span>Approved</span>
+                        </span>
+                      ) : appStatus === 'pending' ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B45309]">
+                          <Clock className="w-4 h-4" aria-hidden="true" />
+                          <span>Pending</span>
+                        </span>
+                      ) : appStatus === 'rejected' ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-red-700">
+                          <AlertCircle className="w-4 h-4" aria-hidden="true" />
+                          <span>Rejected</span>
+                        </span>
+                      ) : null}
                     </div>
+
+                    {isBusinessRole && ownedCompanies.length > 0 ? (
+                      <div className="space-y-2.5">
+                        <p className="text-xs text-[#5E6B5C] leading-relaxed">
+                          Business account active: you can host cleanup jobs under your registered
+                          business, report spots, and write articles.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={onOpenCreateEvent}
+                            className="h-10 px-4 rounded-full bg-[#111512] hover:bg-[#232A25] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5 text-[#F6D155]" aria-hidden="true" />
+                            <span>Host Cleanup Job</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onOpenRegisterCompany}
+                            className="h-10 px-4 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Building2 className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                            <span>Add another facility</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : appStatus === 'approved' || isBusinessRole ? (
+                      <div className="p-4 rounded-2xl border border-[#B5D294] bg-[#EAF4DF] space-y-2.5">
+                        <div className="space-y-1">
+                          <p className="text-xs font-bold text-[#111512]">
+                            {businessApplication?.business_name || 'Your business'} is approved
+                          </p>
+                          {businessApplication && (
+                            <p className="text-xs text-[#435141]">
+                              {getBusinessTypeLabel(businessApplication.type)} ·{' '}
+                              {getBusinessSetupLabel(businessApplication.setup)}
+                            </p>
+                          )}
+                          <p className="text-xs text-[#435141] leading-relaxed">
+                            Finish adding your buy-back rates and hours so households can find you
+                            and you can host cleanup jobs.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onOpenRegisterCompany}
+                          className="h-10 px-5 rounded-full bg-[#28643E] hover:bg-[#1F5132] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Building2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Complete your business profile</span>
+                        </button>
+                      </div>
+                    ) : appStatus === 'pending' && businessApplication ? (
+                      <div className="p-4 rounded-2xl border border-[#E7D8B1] bg-[#FFFBEB] space-y-2.5">
+                        <div className="space-y-1">
+                          <p className="text-xs font-bold text-[#111512]">
+                            {businessApplication.business_name}
+                          </p>
+                          <p className="text-xs text-[#435141]">
+                            {getBusinessTypeLabel(businessApplication.type)} ·{' '}
+                            {getBusinessSetupLabel(businessApplication.setup)}
+                          </p>
+                          <p className="text-xs text-[#5E6B5C] leading-relaxed">
+                            Your application is under admin review. You remain a community member
+                            until approved.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onOpenBusinessApplication}
+                          className="h-10 px-4 rounded-full bg-white hover:bg-[#F4F8EE] border border-[#C8D7B2] text-[#111512] text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                          <span>Edit application</span>
+                        </button>
+                      </div>
+                    ) : appStatus === 'rejected' && businessApplication ? (
+                      <div className="p-4 rounded-2xl border border-red-200 bg-red-50 space-y-2.5">
+                        <div className="space-y-1">
+                          <p className="text-xs font-bold text-[#111512]">
+                            {businessApplication.business_name} was not approved
+                          </p>
+                          <p className="text-xs text-red-800 leading-relaxed">
+                            Reason:{' '}
+                            {businessApplication.rejection_reason ||
+                              'Application did not meet verification requirements.'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onOpenBusinessApplication}
+                          className="h-10 px-5 rounded-full bg-[#111512] hover:bg-[#232A25] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Building2 className="w-3.5 h-3.5 text-[#F6D155]" aria-hidden="true" />
+                          <span>Apply again</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        <button
+                          type="button"
+                          onClick={onOpenBusinessApplication}
+                          className="h-10 px-4 rounded-full text-xs font-semibold border bg-[#F4F8EE] text-[#111512] border-[#C8D7B2] hover:bg-[#EAF3DD] inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Building2 className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                          <span>Register as a business</span>
+                        </button>
+                        <p className="text-xs text-[#5E6B5C] leading-relaxed">
+                          You can report cleanup spots and write articles by default. Register as a
+                          business to host cleanup jobs once approved.
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   <div className="p-4 rounded-2xl bg-[#F4F8EE] flex items-start gap-3">
@@ -945,17 +1126,17 @@ export function ProfileView({
                         Account Ownership & Security
                       </p>
                       <p className="leading-relaxed">
-                        Only your signed-in profile can edit your recycling buy-back rates, accept
-                        offers on your recyclable lots, mark your reported spots cleaned, or manage
-                        your cleanup jobs and articles.
+                        Only your signed-in profile can edit your recycling buy-back rates,
+                        accept offers on your recyclable lots, mark your reported spots cleaned,
+                        or manage your cleanup jobs and articles.
                       </p>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Quick Actions */}
-              <div className="pt-4 border-t border-[#E6EEDF] space-y-3">
+              {/* Quick Actions (Mobile only — on PC this lives in the header toggle) */}
+              <div className="md:hidden pt-4 border-t border-[#E6EEDF] space-y-3">
                 <h2 className="font-display text-base font-bold text-[#111512]">
                   Quick Actions
                 </h2>
@@ -970,10 +1151,27 @@ export function ProfileView({
                   </button>
                   <button
                     type="button"
+                    disabled={!canHostJobs}
                     onClick={onOpenCreateEvent}
-                    className="h-11 px-4 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                    title={
+                      !isApprovedBusiness
+                        ? 'Apply and get admin approval to host cleanup jobs'
+                        : ownedCompanies.length === 0
+                        ? 'Complete your business profile first to host cleanup jobs'
+                        : 'Host a cleanup job under one of your listed businesses'
+                    }
+                    className={`h-11 px-4 rounded-full border text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap transition-colors ${
+                      !canHostJobs
+                        ? 'bg-[#F4F8EE] border-[#DCE7CE] text-[#7B8C74] opacity-70 cursor-not-allowed'
+                        : 'bg-[#F4F8EE] hover:bg-[#EAF3DD] border-[#C8D7B2] text-[#111512] cursor-pointer'
+                    }`}
                   >
-                    <CalendarPlus className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                    <CalendarPlus
+                      className={`w-3.5 h-3.5 ${
+                        !canHostJobs ? 'text-[#7B8C74]' : 'text-[#28643E]'
+                      }`}
+                      aria-hidden="true"
+                    />
                     <span>Host Cleanup Job</span>
                   </button>
                   <button
@@ -986,11 +1184,19 @@ export function ProfileView({
                   </button>
                   <button
                     type="button"
-                    onClick={onOpenRegisterCompany}
+                    onClick={handleBusinessActionClick}
                     className="h-11 px-4 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                   >
                     <Building2 className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
-                    <span>List Recycling Co.</span>
+                    <span>
+                      {isApprovedBusiness
+                        ? 'Complete your business profile'
+                        : appStatus === 'pending'
+                        ? 'Edit application'
+                        : appStatus === 'rejected'
+                        ? 'Apply again'
+                        : 'Register as a business'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -998,9 +1204,28 @@ export function ProfileView({
                     className="h-11 px-4 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                   >
                     <BookOpen className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
-                    <span>Articles</span>
+                    <span>Write Article</span>
                   </button>
                 </div>
+                {!canHostJobs && (
+                  <p className="text-xs text-[#5E6B5C]">
+                    Hosting cleanup jobs requires an approved business account.{' '}
+                    <button
+                      type="button"
+                      onClick={handleBusinessActionClick}
+                      className="font-semibold text-[#28643E] hover:text-[#1B4A2D] underline underline-offset-2 cursor-pointer"
+                    >
+                      {isApprovedBusiness
+                        ? 'Complete your business profile'
+                        : appStatus === 'pending'
+                        ? 'View your pending application'
+                        : appStatus === 'rejected'
+                        ? 'Apply again'
+                        : 'Register as a business'}
+                    </button>
+                    .
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -1012,14 +1237,57 @@ export function ProfileView({
                 <h2 className="font-display text-base font-bold text-[#111512]">
                   Your Cleanup Jobs
                 </h2>
-                <button
-                  type="button"
-                  onClick={onOpenCreateEvent}
-                  className="text-xs font-semibold text-[#28643E] hover:text-[#1B4A2D] cursor-pointer"
-                >
-                  + Host Cleanup Job
-                </button>
+                {canHostJobs ? (
+                  <button
+                    type="button"
+                    onClick={onOpenCreateEvent}
+                    className="text-xs font-semibold text-[#28643E] hover:text-[#1B4A2D] cursor-pointer"
+                  >
+                    + Host Cleanup Job
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleBusinessActionClick}
+                    className="text-xs font-semibold text-[#28643E] hover:text-[#1B4A2D] cursor-pointer"
+                  >
+                    {isApprovedBusiness
+                      ? '+ Complete your business profile'
+                      : appStatus === 'pending'
+                      ? 'Edit pending application'
+                      : appStatus === 'rejected'
+                      ? '+ Apply again'
+                      : '+ Register as a business'}
+                  </button>
+                )}
               </div>
+
+              {!canHostJobs && (
+                <div className="p-4 rounded-2xl bg-[#F4F8EE] border border-[#DCE7CE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs text-[#435141] leading-relaxed">
+                    {isApprovedBusiness
+                      ? 'Your business application is approved. Complete your business profile to host cleanup jobs under it.'
+                      : appStatus === 'pending'
+                      ? 'Your business application is pending admin review. You stay a community member until approved.'
+                      : appStatus === 'rejected'
+                      ? 'Your previous business application was rejected. Review the feedback and apply again.'
+                      : 'Register as a business to host cleanup jobs once an admin approves your application.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleBusinessActionClick}
+                    className="px-4 py-2 rounded-full bg-[#111512] hover:bg-[#232A25] text-white text-xs font-semibold shrink-0 self-start sm:self-auto cursor-pointer"
+                  >
+                    {isApprovedBusiness
+                      ? 'Complete your business profile'
+                      : appStatus === 'pending'
+                      ? 'Edit application'
+                      : appStatus === 'rejected'
+                      ? 'Apply again'
+                      : 'Register as a business'}
+                  </button>
+                </div>
+              )}
 
               {filteredJobs.length === 0 ? (
                 <div className="p-6 rounded-2xl bg-[#F4F8EE] text-center space-y-2.5">
@@ -1030,8 +1298,10 @@ export function ProfileView({
                   </p>
                   <p className="text-xs text-[#5E6B5C] max-w-md mx-auto">
                     {normalizedQuery
-                      ? 'Clear your search query or host a new community cleanup job.'
-                      : 'Cleanup jobs you organize or volunteer for while signed in will appear here.'}
+                      ? 'Clear your search query or manage your jobs from your Profile.'
+                      : canHostJobs
+                      ? 'Host a cleanup job under one of your registered businesses or join community jobs.'
+                      : 'Register as a business on your Profile to host cleanup jobs, or join existing neighborhood jobs.'}
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-2">
                     {normalizedQuery && (
@@ -1043,13 +1313,29 @@ export function ProfileView({
                         Clear Search
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={onOpenCreateEvent}
-                      className="px-5 py-2 rounded-full bg-[#111512] hover:bg-[#232A25] text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Host Cleanup Job
-                    </button>
+                    {canHostJobs ? (
+                      <button
+                        type="button"
+                        onClick={onOpenCreateEvent}
+                        className="px-5 py-2 rounded-full bg-[#111512] hover:bg-[#232A25] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Host Cleanup Job
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleBusinessActionClick}
+                        className="px-5 py-2 rounded-full bg-[#111512] hover:bg-[#232A25] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        {isApprovedBusiness
+                          ? 'Complete your business profile'
+                          : appStatus === 'pending'
+                          ? 'Edit application'
+                          : appStatus === 'rejected'
+                          ? 'Apply again'
+                          : 'Register as a business'}
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -1064,8 +1350,8 @@ export function ProfileView({
                       <div className="min-w-0 space-y-0.5">
                         <p className="text-sm font-semibold text-[#111512] truncate">{ev.title}</p>
                         <p className="text-xs text-[#5E6B5C] truncate tabular-nums">
-                          {ev.date} · {ev.locationName} · {ev.volunteerCount ?? ev.volunteers.length}/
-                          {ev.maxVolunteers} volunteers
+                          {ev.date} · {ev.companyName || ev.organizer} · {ev.locationName} ·{' '}
+                          {ev.volunteerCount ?? ev.volunteers.length}/{ev.maxVolunteers} volunteers
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#28643E] shrink-0">
@@ -1238,14 +1524,20 @@ export function ProfileView({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-base font-bold text-[#111512]">
-                    Your Recycling Hubs
+                    Your Registered Businesses
                   </h2>
                   <button
                     type="button"
-                    onClick={onOpenRegisterCompany}
+                    onClick={handleBusinessActionClick}
                     className="text-xs font-semibold text-[#28643E] hover:text-[#1B4A2D] cursor-pointer"
                   >
-                    + Add Hub
+                    {isApprovedBusiness
+                      ? '+ Complete your business profile'
+                      : appStatus === 'pending'
+                      ? 'Edit application'
+                      : appStatus === 'rejected'
+                      ? '+ Apply again'
+                      : '+ Register as a business'}
                   </button>
                 </div>
 
@@ -1253,15 +1545,27 @@ export function ProfileView({
                   <div className="p-5 rounded-2xl bg-[#F4F8EE] space-y-2">
                     <p className="text-xs text-[#5E6B5C] leading-relaxed">
                       {normalizedQuery
-                        ? 'No recycling hubs match your search.'
-                        : 'Register your recycling business with per-kg buy-back rates so nearby households can sell sorted materials directly to you.'}
+                        ? 'No registered businesses match your search.'
+                        : isApprovedBusiness
+                        ? 'Your application is approved. Complete your business profile with buy-back rates so nearby households can sell sorted materials and you can host cleanup jobs.'
+                        : appStatus === 'pending'
+                        ? 'Your business application is currently Pending admin review.'
+                        : 'Apply to register as a business so you can publish buy-back rates and host cleanup jobs once approved.'}
                     </p>
                     <button
                       type="button"
-                      onClick={normalizedQuery ? () => setSearchQuery('') : onOpenRegisterCompany}
+                      onClick={normalizedQuery ? () => setSearchQuery('') : handleBusinessActionClick}
                       className="text-xs font-semibold text-[#28643E] hover:text-[#1B4A2D] cursor-pointer"
                     >
-                      {normalizedQuery ? 'Clear search →' : 'Register recycling hub →'}
+                      {normalizedQuery
+                        ? 'Clear search →'
+                        : isApprovedBusiness
+                        ? 'Complete your business profile →'
+                        : appStatus === 'pending'
+                        ? 'Edit application →'
+                        : appStatus === 'rejected'
+                        ? 'Apply again →'
+                        : 'Register as a business →'}
                     </button>
                   </div>
                 ) : (

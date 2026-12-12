@@ -1,7 +1,7 @@
 export type SpotStatus = 'needs_cleanup' | 'scheduled' | 'cleaned';
 export type SpotPriority = 'high' | 'medium' | 'low';
 export type RouteProfile = 'foot' | 'bike' | 'driving';
-export type UserAccountType = 'homeowner' | 'recycling_business' | 'community_member';
+export type UserAccountType = 'community_member' | 'recycling_business';
 export type NicheCategoryId =
   | 'waste_generators'
   | 'collectors'
@@ -28,6 +28,7 @@ export interface AuthUser {
   suburb?: string;
   nicheCategory?: NicheCategoryId;
   nicheFocus?: string;
+  useLocationAsDefaultFilter?: boolean;
 }
 
 export interface AuthSessionResponse {
@@ -85,6 +86,8 @@ export interface CleanupEvent {
   startTime: string;
   durationHours: number;
   organizer: string;
+  companyId?: string;
+  companyName?: string;
   ownerId?: string;
   isOwner?: boolean;
   hasJoined?: boolean;
@@ -124,6 +127,7 @@ export interface RecyclingCompany {
   currency: string;
   rates: RecyclingMaterialRate[];
   bannerUrl: string;
+  roleCategory?: NicheCategoryId;
   ownerId?: string;
   isOwner?: boolean;
   createdAt: string;
@@ -167,6 +171,7 @@ export interface RecyclableListing {
   acceptedOfferId?: string;
   offerCount?: number;
   offers: RecyclableOffer[];
+  roleCategory?: NicheCategoryId;
   createdAt: string;
   collectedAt?: string;
 }
@@ -217,3 +222,56 @@ export interface CommunityArticle {
   publishedAt: string;
 }
 
+export type BusinessApplicationType =
+  | 'waste_generator'
+  | 'collector'
+  | 'transporter_or_transfer_operator'
+  | 'sorter_or_recycler'
+  | 'buyer_or_end_market'
+  | 'disposal_operator';
+
+export type BusinessSetupType =
+  | 'registered_company'
+  | 'cooperative'
+  | 'informal_or_individual';
+
+export type BusinessApplicationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface BusinessApplicationLocation {
+  address: string;
+  neighborhood?: string;
+  lat: number;
+  lng: number;
+}
+
+export interface BusinessApplication {
+  id: string;
+  member_id: string;
+  business_name: string;
+  description: string;
+  type: BusinessApplicationType;
+  setup: BusinessSetupType;
+  contact_person: string;
+  email: string;
+  phone: string;
+  location: BusinessApplicationLocation;
+  agreed: boolean;
+  status: BusinessApplicationStatus;
+  verified: boolean;
+  details: Record<string, unknown>;
+  rejection_reason?: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface BusinessApplicationPayload {
+  business_name: string;
+  description: string;
+  type: BusinessApplicationType;
+  setup: BusinessSetupType;
+  contact_person: string;
+  email: string;
+  phone: string;
+  location: BusinessApplicationLocation;
+  agreed: boolean;
+}

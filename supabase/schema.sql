@@ -247,3 +247,63 @@ create policy "Owner delete articles"
   to authenticated
   using (auth.uid() = owner_id);
 
+-- Business Registration Applications table (one application per member, admin-reviewed)
+create table if not exists public.business_applications (
+  id text primary key,
+  member_id uuid not null unique references auth.users(id) on delete cascade,
+  business_name text not null,
+  description text not null default '',
+  type text not null check (type in (
+    'waste_generator',
+    'collector',
+    'transporter_or_transfer_operator',
+    'sorter_or_recycler',
+    'buyer_or_end_market',
+    'disposal_operator'
+  )),
+  setup text not null check (setup in (
+    'registered_company',
+    'cooperative',
+    'informal_or_individual'
+  )),
+  contact_person text not null,
+  email text not null,
+  phone text not null,
+  location jsonb not null,
+  agreed boolean not null default false,
+  status text not null check (status in ('pending', 'approved', 'rejected')) default 'pending',
+  verified boolean not null default false,
+  details jsonb not null default '{}'::jsonb,
+  rejection_reason text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_business_applications_status on public.business_applications (status);
+create index if not exists idx_business_applications_member_id on public.business_applications (member_id);
+
+alter table public.business_applications enable row level security;
+
+drop policy if exists "Member reads own business application" on public.business_applications;
+create policy "Member reads own business application"
+  on public.business_applications for select
+  to authenticated
+  using (auth.uid() = member_id);
+
+drop policy if exists "Member inserts own pending application" on public.business_applications;
+create policy "Member inserts own pending application"
+  on public.business_applications for insert
+  to authenticated
+  with check (
+    auth.uid() = member_id
+    and status = 'pending'
+    and verified = false
+    and agreed = true
+  );
+
+drop policy if exists "Member updates own pending application" on public.business_applications;
+create policy "Member updates own pending application"
+  on public.business_applications for update
+  to authenticated
+  using (auth.uid() = member_id and status = 'pending')
+  with check (auth.uid() = member_id and status = 'pending' and verified = false);

@@ -7,6 +7,12 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   ArticleTopic,
   AuthUser,
+  BusinessApplication,
+  BusinessApplicationLocation,
+  BusinessApplicationPayload,
+  BusinessApplicationStatus,
+  BusinessApplicationType,
+  BusinessSetupType,
   CleanupEvent,
   CleanupSpot,
   CommunityArticle,
@@ -1633,13 +1639,28 @@ const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const RLS_OWNERSHIP_FILE = path.join(DATA_DIR, 'rls_ownership.json');
 const RECYCLING_MARKET_FILE = path.join(DATA_DIR, 'recycling_market.json');
 const ARTICLES_FILE = path.join(DATA_DIR, 'articles.json');
+const BUSINESS_APPLICATIONS_FILE = path.join(DATA_DIR, 'business_applications.json');
 const SESSION_TOKEN_SECRET =
   process.env.SESSION_TOKEN_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 
 const VALID_ACCOUNT_TYPES: UserAccountType[] = [
-  'homeowner',
-  'recycling_business',
   'community_member',
+  'recycling_business',
+];
+
+const VALID_BUSINESS_APPLICATION_TYPES: BusinessApplicationType[] = [
+  'waste_generator',
+  'collector',
+  'transporter_or_transfer_operator',
+  'sorter_or_recycler',
+  'buyer_or_end_market',
+  'disposal_operator',
+];
+
+const VALID_BUSINESS_SETUP_TYPES: BusinessSetupType[] = [
+  'registered_company',
+  'cooperative',
+  'informal_or_individual',
 ];
 
 const VALID_RECYCLE_MATERIALS: RecycleMaterial[] = [
@@ -1661,10 +1682,10 @@ const VALID_NICHE_CATEGORIES: NicheCategoryId[] = [
 ];
 
 function normalizeAccountType(raw: unknown): UserAccountType {
-  if (typeof raw === 'string' && (VALID_ACCOUNT_TYPES as string[]).includes(raw)) {
-    return raw as UserAccountType;
+  if (raw === 'recycling_business') {
+    return 'recycling_business';
   }
-  return 'homeowner';
+  return 'community_member';
 }
 
 function normalizeNicheCategory(raw: unknown): NicheCategoryId | undefined {
@@ -1674,10 +1695,58 @@ function normalizeNicheCategory(raw: unknown): NicheCategoryId | undefined {
   return undefined;
 }
 
+function inferCompanyRecycleCategory(
+  company: Pick<RecyclingCompany, 'id' | 'name' | 'description' | 'roleCategory'>
+): NicheCategoryId {
+  const explicit = normalizeNicheCategory(company.roleCategory);
+  if (explicit) return explicit;
+  const text = `${company.id} ${company.name} ${company.description}`.toLowerCase();
+  if (text.includes('disposal') || text.includes('landfill') || text.includes('hazardous')) {
+    return 'disposal_operators';
+  }
+  if (
+    text.includes('end market') ||
+    text.includes('manufacturer') ||
+    text.includes('commodity') ||
+    text.includes('mill') ||
+    text.includes('smelter')
+  ) {
+    return 'buyers_end_markets';
+  }
+  if (
+    text.includes('transfer') ||
+    text.includes('haulage') ||
+    text.includes('logistics') ||
+    text.includes('transport')
+  ) {
+    return 'transporters_transfer';
+  }
+  if (text.includes('collector') || text.includes('kerbside') || text.includes('cargo-bike')) {
+    return 'collectors';
+  }
+  if (text.includes('generator') || text.includes('institution') || text.includes('estate')) {
+    return 'waste_generators';
+  }
+  return 'sorters_recyclers';
+}
+
+function inferListingRecycleCategory(
+  listing: Pick<RecyclableListing, 'id' | 'roleCategory'>
+): NicheCategoryId {
+  return normalizeNicheCategory(listing.roleCategory) || 'waste_generators';
+}
+
 function cleanShortField(raw: unknown, maxLen = 80): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim().slice(0, maxLen);
   return trimmed || undefined;
+}
+
+function normalizeOptionalBoolean(raw: unknown): boolean | undefined {
+  if (typeof raw === 'boolean') return raw;
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  return undefined;
 }
 
 interface StoredUser {
@@ -1690,6 +1759,7 @@ interface StoredUser {
   suburb?: string;
   nicheCategory?: NicheCategoryId;
   nicheFocus?: string;
+  useLocationAsDefaultFilter?: boolean;
   passwordHash: string;
   createdAt: string;
 }
@@ -1705,6 +1775,7 @@ interface SessionTokenPayload {
   suburb?: string;
   nicheCategory?: NicheCategoryId;
   nicheFocus?: string;
+  useLocationAsDefaultFilter?: boolean;
   exp: number;
 }
 
@@ -1729,6 +1800,7 @@ function signSessionToken(user: AuthUser): string {
     suburb: user.suburb,
     nicheCategory: user.nicheCategory,
     nicheFocus: user.nicheFocus,
+    useLocationAsDefaultFilter: Boolean(user.useLocationAsDefaultFilter),
     exp: Date.now() + 24 * 3600_000,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -1794,6 +1866,7 @@ interface UserProfileRow {
   suburb?: string | null;
   niche_category?: string | null;
   niche_focus?: string | null;
+  use_location_as_default_filter?: boolean | null;
 }
 
 class UserAuthStore {
@@ -1904,6 +1977,7 @@ class UserAuthStore {
       suburb: user.suburb,
       nicheCategory: normalizeNicheCategory(user.nicheCategory),
       nicheFocus: user.nicheFocus,
+      useLocationAsDefaultFilter: Boolean(user.useLocationAsDefaultFilter),
     };
   }
 
@@ -1947,6 +2021,13 @@ class UserAuthStore {
         profileRow?.niche_focus ?? meta.nicheFocus ?? meta.niche_focus,
         100
       ),
+      useLocationAsDefaultFilter: Boolean(
+        normalizeOptionalBoolean(
+          profileRow?.use_location_as_default_filter ??
+            meta.useLocationAsDefaultFilter ??
+            meta.use_location_as_default_filter
+        )
+      ),
     };
   }
 
@@ -1963,12 +2044,13 @@ class UserAuthStore {
       id: user.id,
       email: user.email,
       display_name: user.displayName,
-      account_type: user.accountType ?? 'homeowner',
+      account_type: user.accountType ?? 'community_member',
       country: user.country ?? null,
       state_province: user.stateProvince ?? null,
       suburb: user.suburb ?? null,
       niche_category: user.nicheCategory ?? null,
       niche_focus: user.nicheFocus ?? null,
+      use_location_as_default_filter: Boolean(user.useLocationAsDefaultFilter),
     };
 
     const { error } = await dbClient
@@ -2026,6 +2108,7 @@ class UserAuthStore {
     suburb?: string;
     nicheCategory?: NicheCategoryId;
     nicheFocus?: string;
+    useLocationAsDefaultFilter?: boolean;
   }): Record<string, unknown> {
     return {
       display_name: user.displayName,
@@ -2040,6 +2123,8 @@ class UserAuthStore {
       nicheCategory: user.nicheCategory ?? null,
       niche_focus: user.nicheFocus ?? null,
       nicheFocus: user.nicheFocus ?? null,
+      use_location_as_default_filter: Boolean(user.useLocationAsDefaultFilter),
+      useLocationAsDefaultFilter: Boolean(user.useLocationAsDefaultFilter),
     };
   }
 
@@ -2047,13 +2132,14 @@ class UserAuthStore {
     email: string,
     password: string,
     displayName: string,
-    accountType: UserAccountType = 'homeowner',
+    accountType: UserAccountType = 'community_member',
     profile?: {
       country?: string;
       stateProvince?: string;
       suburb?: string;
       nicheCategory?: NicheCategoryId;
       nicheFocus?: string;
+      useLocationAsDefaultFilter?: boolean;
     }
   ): Promise<{ user: AuthUser; accessToken: string }> {
     const normalizedEmail = email.trim().toLowerCase();
@@ -2064,6 +2150,7 @@ class UserAuthStore {
     const cleanSuburb = cleanShortField(profile?.suburb, 80);
     const resolvedNicheCategory = normalizeNicheCategory(profile?.nicheCategory);
     const cleanNicheFocus = cleanShortField(profile?.nicheFocus, 100);
+    const useLocationAsDefaultFilter = Boolean(profile?.useLocationAsDefaultFilter);
 
     if (this.supabaseAdmin) {
       const userMetadata = this.buildUserMetadata({
@@ -2074,6 +2161,7 @@ class UserAuthStore {
         suburb: cleanSuburb,
         nicheCategory: resolvedNicheCategory,
         nicheFocus: cleanNicheFocus,
+        useLocationAsDefaultFilter,
       });
 
       let createdSbUser: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null = null;
@@ -2159,6 +2247,7 @@ class UserAuthStore {
         suburb: cleanSuburb,
         nicheCategory: resolvedNicheCategory,
         nicheFocus: cleanNicheFocus,
+        useLocationAsDefaultFilter,
       };
 
       await this.upsertSupabaseProfile(authUser, accessToken);
@@ -2179,6 +2268,7 @@ class UserAuthStore {
       suburb: cleanSuburb,
       nicheCategory: resolvedNicheCategory,
       nicheFocus: cleanNicheFocus,
+      useLocationAsDefaultFilter,
       passwordHash: hashPasscode(password),
       createdAt: new Date().toISOString(),
     };
@@ -2208,6 +2298,7 @@ class UserAuthStore {
       suburb?: string;
       nicheCategory?: NicheCategoryId;
       nicheFocus?: string;
+      useLocationAsDefaultFilter?: boolean;
     },
     fallbackUser?: AuthUser,
     accessToken?: string
@@ -2238,6 +2329,10 @@ class UserAuthStore {
       patch.nicheFocus !== undefined
         ? cleanShortField(patch.nicheFocus, 100)
         : existing.nicheFocus;
+    const nextUseDefaultLocation =
+      patch.useLocationAsDefaultFilter !== undefined
+        ? Boolean(patch.useLocationAsDefaultFilter)
+        : Boolean(existing.useLocationAsDefaultFilter);
 
     const nextUser: AuthUser = {
       ...existing,
@@ -2248,6 +2343,7 @@ class UserAuthStore {
       suburb: nextSuburb,
       nicheCategory: nextNicheCategory,
       nicheFocus: nextNicheFocus,
+      useLocationAsDefaultFilter: nextUseDefaultLocation,
     };
 
     if (this.supabaseAdmin) {
@@ -2259,6 +2355,7 @@ class UserAuthStore {
         suburb: nextUser.suburb,
         nicheCategory: nextUser.nicheCategory,
         nicheFocus: nextUser.nicheFocus,
+        useLocationAsDefaultFilter: nextUser.useLocationAsDefaultFilter,
       });
 
       let updatedSbUser: {
@@ -2304,6 +2401,7 @@ class UserAuthStore {
       localUser.suburb = nextUser.suburb;
       localUser.nicheCategory = nextUser.nicheCategory;
       localUser.nicheFocus = nextUser.nicheFocus;
+      localUser.useLocationAsDefaultFilter = nextUser.useLocationAsDefaultFilter;
       this.persist();
     }
     this.profileCache.set(userId, nextUser);
@@ -2616,6 +2714,7 @@ class UserAuthStore {
 interface RlsOwnershipState {
   spots: Record<string, string>;
   events: Record<string, string>;
+  eventCompanies: Record<string, { companyId: string; companyName: string }>;
   spotUpvotes: Record<string, string[]>;
 }
 
@@ -2623,6 +2722,7 @@ class RlsOwnershipStore {
   private data: RlsOwnershipState = {
     spots: {},
     events: {},
+    eventCompanies: {},
     spotUpvotes: {},
   };
 
@@ -2634,12 +2734,16 @@ class RlsOwnershipStore {
         this.data = {
           spots: parsed.spots && typeof parsed.spots === 'object' ? parsed.spots : {},
           events: parsed.events && typeof parsed.events === 'object' ? parsed.events : {},
+          eventCompanies:
+            parsed.eventCompanies && typeof parsed.eventCompanies === 'object'
+              ? parsed.eventCompanies
+              : {},
           spotUpvotes:
             parsed.spotUpvotes && typeof parsed.spotUpvotes === 'object' ? parsed.spotUpvotes : {},
         };
       }
     } catch {
-      this.data = { spots: {}, events: {}, spotUpvotes: {} };
+      this.data = { spots: {}, events: {}, eventCompanies: {}, spotUpvotes: {} };
     }
   }
 
@@ -2678,8 +2782,18 @@ class RlsOwnershipStore {
     this.persist();
   }
 
+  getEventCompany(eventId: string): { companyId: string; companyName: string } | undefined {
+    return this.data.eventCompanies[eventId];
+  }
+
+  setEventCompany(eventId: string, companyId: string, companyName: string): void {
+    this.data.eventCompanies[eventId] = { companyId, companyName };
+    this.persist();
+  }
+
   deleteEventOwner(eventId: string): void {
     delete this.data.events[eventId];
+    delete this.data.eventCompanies[eventId];
     this.persist();
   }
 
@@ -2722,6 +2836,7 @@ async function getAuthenticatedUser(
       suburb: stored.suburb,
       nicheCategory: normalizeNicheCategory(stored.nicheCategory),
       nicheFocus: stored.nicheFocus,
+      useLocationAsDefaultFilter: Boolean(stored.useLocationAsDefaultFilter),
     };
   }
   return {
@@ -2734,6 +2849,7 @@ async function getAuthenticatedUser(
     suburb: payload.suburb,
     nicheCategory: normalizeNicheCategory(payload.nicheCategory),
     nicheFocus: payload.nicheFocus,
+    useLocationAsDefaultFilter: Boolean(payload.useLocationAsDefaultFilter),
   };
 }
 
@@ -2769,13 +2885,14 @@ function createInitialRecyclingMarketSeed(): RecyclingMarketState {
         { material: 'Glass Bottles', pricePerKg: 1.6, minKg: 10 },
       ],
       bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      roleCategory: 'sorters_recyclers',
       createdAt: iso(-240),
     },
     {
       id: 'comp-pta-highveld-02',
-      name: 'Highveld Metals & Paper Buy-Back',
+      name: 'Highveld Metals & Transfer Logistics',
       description:
-        'Fast scale weigh-and-pay center serving Pretoria households and community cleanups with scheduled van pickups for bulk loads.',
+        'Regional haulage fleet and transfer station serving Pretoria households, commercial yards, and community cleanups with scheduled bulk pickups.',
       address: '188 Van der Hoff Rd, Hermanstad, Pretoria, South Africa',
       neighborhood: 'Hermanstad, Pretoria',
       lat: -25.7364,
@@ -2793,13 +2910,14 @@ function createInitialRecyclingMarketSeed(): RecyclingMarketState {
         { material: 'Cardboard & Paper', pricePerKg: 2.2, minKg: 15 },
       ],
       bannerUrl: '/src/assets/images/recycle_metal_ewaste_1796477925249.jpg',
+      roleCategory: 'transporters_transfer',
       createdAt: iso(-200),
     },
     {
       id: 'comp-cpt-peninsula-03',
-      name: 'Cape Peninsula Materials Depot',
+      name: 'Cape Peninsula Coastal Collectors',
       description:
-        'Clean coastal recycling partner offering instant mobile payout at weigh-in for sorted bottles, cardboard, and metals.',
+        'Municipal and private coastal collection fleet offering kerbside pickups and instant mobile payout at weigh-in for sorted bottles, cardboard, and metals.',
       address: '14 Gunners Circle, Epping, Cape Town, South Africa',
       neighborhood: 'Epping, Cape Town',
       lat: -33.9278,
@@ -2816,13 +2934,14 @@ function createInitialRecyclingMarketSeed(): RecyclingMarketState {
         { material: 'Aluminum Cans', pricePerKg: 22.0, minKg: 2 },
       ],
       bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      roleCategory: 'collectors',
       createdAt: iso(-180),
     },
     {
       id: 'comp-uk-camden-04',
-      name: 'Camden GreenLoop Materials Co.',
+      name: 'Camden GreenLoop Collectors',
       description:
-        'Urban buy-back depot and cargo-bike residential pickup for sorted aluminum, clean cardboard, and small household e-waste across North London.',
+        'Urban waste collector and cargo-bike residential pickup team for sorted aluminum, clean cardboard, and small household e-waste across North London.',
       address: '32 Regis Rd, Kentish Town, London, United Kingdom',
       neighborhood: 'Kentish Town, London',
       lat: 51.5476,
@@ -2840,13 +2959,14 @@ function createInitialRecyclingMarketSeed(): RecyclingMarketState {
         { material: 'E-Waste', pricePerKg: 2.1, minKg: 2 },
       ],
       bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      roleCategory: 'collectors',
       createdAt: iso(-150),
     },
     {
       id: 'comp-us-sf-05',
-      name: 'Bay Circular Metals & PET',
+      name: 'Bay Circular Commodity Buyers & Mill',
       description:
-        'CRV-certified buy-back yard and neighborhood box truck collection buying sorted homeowner plastics, cans, and scrap electronics.',
+        'End-market manufacturer and commodity buyer purchasing baled homeowner plastics, crushed cans, and sorted scrap metals for domestic reprocessing.',
       address: '900 Rankin St, Bayview, San Francisco, United States',
       neighborhood: 'Bayview, San Francisco',
       lat: 37.7453,
@@ -2864,13 +2984,14 @@ function createInitialRecyclingMarketSeed(): RecyclingMarketState {
         { material: 'E-Waste', pricePerKg: 2.4, minKg: 2 },
       ],
       bannerUrl: '/src/assets/images/recycle_metal_ewaste_1796477925249.jpg',
+      roleCategory: 'buyers_end_markets',
       createdAt: iso(-130),
     },
     {
       id: 'comp-ke-nairobi-06',
-      name: 'Westlands Upcycle Buy-Back',
+      name: 'Westlands Upcycle Sorters & Recyclers',
       description:
-        'Community-focused recycling enterprise paying households and youth collectors same-day mobile money for clean sorted PET and cardboard.',
+        'Community-focused sorting & recycling processor paying households and youth collectors same-day mobile money for clean sorted PET and cardboard.',
       address: 'Mpaka Rd Yard 12, Westlands, Nairobi, Kenya',
       neighborhood: 'Westlands, Nairobi',
       lat: -1.2642,
@@ -2887,7 +3008,55 @@ function createInitialRecyclingMarketSeed(): RecyclingMarketState {
         { material: 'Aluminum Cans', pricePerKg: 1.1, minKg: 2 },
       ],
       bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      roleCategory: 'sorters_recyclers',
       createdAt: iso(-115),
+    },
+    {
+      id: 'comp-jhb-endmarket-07',
+      name: 'Gauteng Packaging & Resin End-Market Mill',
+      description:
+        'Direct packaging manufacturer & commodity buyer sourcing clean shredded PET flake, kraft cardboard bales, and food-grade glass cullet.',
+      address: '72 Diesel Rd, Isando, Johannesburg, South Africa',
+      neighborhood: 'Isando, Johannesburg',
+      lat: -26.1355,
+      lng: 28.2094,
+      pickupAvailable: false,
+      dropoffAvailable: true,
+      minPickupKg: 50,
+      operatingHours: 'Mon–Fri · 07:00 – 16:30',
+      contactPhone: '+27 11 974 3310',
+      currency: 'ZAR',
+      rates: [
+        { material: 'PET Plastics', pricePerKg: 6.4, minKg: 20 },
+        { material: 'Cardboard & Paper', pricePerKg: 2.9, minKg: 25 },
+        { material: 'Glass Bottles', pricePerKg: 2.1, minKg: 25 },
+      ],
+      bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      roleCategory: 'buyers_end_markets',
+      createdAt: iso(-105),
+    },
+    {
+      id: 'comp-jhb-disposal-08',
+      name: 'Robinson Deep Licensed Disposal & HazMat Facility',
+      description:
+        'Regulated sanitary landfill and hazardous waste disposal operator handling contaminated residuals, e-waste batteries, and non-recoverable construction debris.',
+      address: 'Turffontein Rd Gate 3, Booysens, Johannesburg, South Africa',
+      neighborhood: 'Booysens, Johannesburg',
+      lat: -26.2292,
+      lng: 28.0398,
+      pickupAvailable: false,
+      dropoffAvailable: true,
+      minPickupKg: 25,
+      operatingHours: 'Mon–Sat · 07:00 – 16:00',
+      contactPhone: '+27 11 433 8800',
+      currency: 'ZAR',
+      rates: [
+        { material: 'E-Waste', pricePerKg: 14.0, minKg: 5 },
+        { material: 'Scrap Metal', pricePerKg: 15.0, minKg: 10 },
+      ],
+      bannerUrl: '/src/assets/images/recycle_metal_ewaste_1796477925249.jpg',
+      roleCategory: 'disposal_operators',
+      createdAt: iso(-95),
     },
   ];
 
@@ -2987,6 +3156,7 @@ function createInitialRecyclingMarketSeed(): RecyclingMarketState {
       sellerName: 'Maya Lin',
       status: 'available',
       offers: [],
+      roleCategory: 'waste_generators',
       createdAt: iso(-5),
     },
   ];
@@ -3011,21 +3181,49 @@ class RecyclingMarketStore {
         const raw = fs.readFileSync(RECYCLING_MARKET_FILE, 'utf8');
         const parsed = JSON.parse(raw) as Partial<RecyclingMarketState>;
         if (Array.isArray(parsed.companies) && Array.isArray(parsed.listings)) {
-          const existingCompanyIds = new Set(parsed.companies.map((c) => c.id));
-          const existingListingIds = new Set(parsed.listings.map((l) => l.id));
+          const seedCompanyById = new Map(seed.companies.map((c) => [c.id, c]));
+          const seedListingById = new Map(seed.listings.map((l) => [l.id, l]));
+          let changed = false;
+
+          const hydratedCompanies = parsed.companies.map((c) => {
+            if (!c.roleCategory) {
+              const seeded = seedCompanyById.get(c.id);
+              changed = true;
+              return {
+                ...c,
+                roleCategory: seeded?.roleCategory || inferCompanyRecycleCategory(c),
+              };
+            }
+            return c;
+          });
+
+          const hydratedListings = parsed.listings.map((l) => {
+            if (!l.roleCategory) {
+              const seeded = seedListingById.get(l.id);
+              changed = true;
+              return {
+                ...l,
+                roleCategory: seeded?.roleCategory || inferListingRecycleCategory(l),
+              };
+            }
+            return l;
+          });
+
+          const existingCompanyIds = new Set(hydratedCompanies.map((c) => c.id));
+          const existingListingIds = new Set(hydratedListings.map((l) => l.id));
           const missingCompanies = seed.companies.filter((c) => !existingCompanyIds.has(c.id));
           const missingListings = seed.listings.filter((l) => !existingListingIds.has(l.id));
-          if (missingCompanies.length > 0 || missingListings.length > 0) {
+          if (missingCompanies.length > 0 || missingListings.length > 0 || changed) {
             const merged = {
-              companies: [...parsed.companies, ...missingCompanies],
-              listings: [...parsed.listings, ...missingListings],
+              companies: [...hydratedCompanies, ...missingCompanies],
+              listings: [...hydratedListings, ...missingListings],
             };
             this.saveToDisk(merged);
             return merged;
           }
           return {
-            companies: parsed.companies,
-            listings: parsed.listings,
+            companies: hydratedCompanies,
+            listings: hydratedListings,
           };
         }
       }
@@ -3076,6 +3274,7 @@ class RecyclingMarketStore {
         | 'contactPhone'
         | 'currency'
         | 'rates'
+        | 'roleCategory'
       >
     >
   ): RecyclingCompany | null {
@@ -3170,10 +3369,14 @@ class RecyclingMarketStore {
     if (idx === -1) {
       this.state.companies.unshift(company);
       this.saveToDisk(this.state);
-    } else if (company.ownerId && this.state.companies[idx].ownerId !== company.ownerId) {
+    } else if (
+      (company.ownerId && this.state.companies[idx].ownerId !== company.ownerId) ||
+      (company.roleCategory && !this.state.companies[idx].roleCategory)
+    ) {
       this.state.companies[idx] = {
         ...this.state.companies[idx],
-        ownerId: company.ownerId,
+        ownerId: company.ownerId ?? this.state.companies[idx].ownerId,
+        roleCategory: this.state.companies[idx].roleCategory || company.roleCategory,
       };
       this.saveToDisk(this.state);
     }
@@ -3585,6 +3788,502 @@ class ArticleStore {
   }
 }
 
+interface BusinessApplicationRow {
+  id: string;
+  member_id: string;
+  business_name: string;
+  description: string;
+  type: BusinessApplicationType;
+  setup: BusinessSetupType;
+  contact_person: string;
+  email: string;
+  phone: string;
+  location: BusinessApplicationLocation;
+  agreed: boolean;
+  status: BusinessApplicationStatus;
+  verified: boolean;
+  details: Record<string, unknown> | null;
+  rejection_reason: string | null;
+  created_at: string;
+  updated_at?: string | null;
+}
+
+function rowToBusinessApplication(row: BusinessApplicationRow): BusinessApplication {
+  return {
+    id: row.id,
+    member_id: row.member_id,
+    business_name: row.business_name,
+    description: row.description || '',
+    type: row.type,
+    setup: row.setup,
+    contact_person: row.contact_person,
+    email: row.email,
+    phone: row.phone,
+    location: row.location,
+    agreed: Boolean(row.agreed),
+    status: row.status,
+    verified: Boolean(row.verified),
+    details: row.details && typeof row.details === 'object' ? row.details : {},
+    rejection_reason: row.rejection_reason ?? null,
+    created_at: row.created_at,
+    updated_at: row.updated_at ?? undefined,
+  };
+}
+
+function validateBusinessApplicationInput(raw: unknown):
+  | { ok: true; data: BusinessApplicationPayload }
+  | { ok: false; error: string; fieldErrors: Record<string, string> } {
+  const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const fieldErrors: Record<string, string> = {};
+
+  const business_name =
+    typeof body.business_name === 'string' ? body.business_name.trim() : '';
+  if (business_name.length < 2 || business_name.length > 80) {
+    fieldErrors.business_name = 'Business name must be between 2 and 80 characters.';
+  }
+
+  const description =
+    typeof body.description === 'string' ? body.description.trim() : '';
+  if (description.length > 150) {
+    fieldErrors.description = 'Short description cannot exceed 150 characters.';
+  }
+
+  const type = body.type as BusinessApplicationType;
+  if (
+    typeof body.type !== 'string' ||
+    !(VALID_BUSINESS_APPLICATION_TYPES as string[]).includes(body.type)
+  ) {
+    fieldErrors.type = 'Please select one business type.';
+  }
+
+  const setup = body.setup as BusinessSetupType;
+  if (
+    typeof body.setup !== 'string' ||
+    !(VALID_BUSINESS_SETUP_TYPES as string[]).includes(body.setup)
+  ) {
+    fieldErrors.setup = 'Please select how your business is set up.';
+  }
+
+  const contact_person =
+    typeof body.contact_person === 'string' ? body.contact_person.trim() : '';
+  if (contact_person.length < 2 || contact_person.length > 80) {
+    fieldErrors.contact_person = 'Contact person must be between 2 and 80 characters.';
+  }
+
+  const email =
+    typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) {
+    fieldErrors.email = 'Please enter a valid email address.';
+  }
+
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  const phoneDigits = phone.replace(/\D/g, '');
+  if (!phone.startsWith('+') || phoneDigits.length < 7 || phoneDigits.length > 15) {
+    fieldErrors.phone =
+      'Enter phone or WhatsApp with country code (e.g. +27 82 123 4567).';
+  }
+
+  const rawLoc =
+    body.location && typeof body.location === 'object'
+      ? (body.location as Record<string, unknown>)
+      : {};
+  const address = typeof rawLoc.address === 'string' ? rawLoc.address.trim().slice(0, 240) : '';
+  const neighborhood =
+    typeof rawLoc.neighborhood === 'string' && rawLoc.neighborhood.trim()
+      ? rawLoc.neighborhood.trim().slice(0, 120)
+      : undefined;
+  const lat = Number(rawLoc.lat);
+  const lng = Number(rawLoc.lng);
+  if (
+    address.length < 2 ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    fieldErrors.location = 'Please choose a location by dropping a pin or searching an address.';
+  }
+
+  const agreed = body.agreed === true;
+  if (!agreed) {
+    fieldErrors.agreed = 'You must confirm the details and agree to the community rules.';
+  }
+
+  const firstError = Object.values(fieldErrors)[0];
+  if (firstError) {
+    return { ok: false, error: firstError, fieldErrors };
+  }
+
+  return {
+    ok: true,
+    data: {
+      business_name,
+      description,
+      type,
+      setup,
+      contact_person,
+      email,
+      phone,
+      location: {
+        address,
+        ...(neighborhood ? { neighborhood } : {}),
+        lat: Number(lat.toFixed(6)),
+        lng: Number(lng.toFixed(6)),
+      },
+      agreed: true,
+    },
+  };
+}
+
+class BusinessApplicationConflictError extends Error {
+  status: number;
+  constructor(message: string, status = 409) {
+    super(message);
+    this.status = status;
+  }
+}
+
+class BusinessApplicationStore {
+  private applications: BusinessApplication[];
+  private supabaseUrl?: string;
+  private supabaseServiceKey?: string;
+  private supabaseAnonKey?: string;
+  private supabaseAdmin: SupabaseClient | null = null;
+
+  constructor() {
+    this.applications = this.loadFromDisk();
+    const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)?.trim();
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    const anonKey = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY)?.trim();
+    const key = serviceKey || anonKey;
+    if (supabaseUrl && key) {
+      this.supabaseUrl = supabaseUrl;
+      this.supabaseServiceKey = serviceKey;
+      this.supabaseAnonKey = anonKey;
+      this.supabaseAdmin = createClient(supabaseUrl, key, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      });
+    }
+  }
+
+  private getDbClient(accessToken?: string): SupabaseClient | null {
+    if (this.supabaseServiceKey && this.supabaseAdmin) {
+      return this.supabaseAdmin;
+    }
+    if (accessToken && this.supabaseUrl && (this.supabaseAnonKey || this.supabaseServiceKey)) {
+      return createClient(
+        this.supabaseUrl,
+        (this.supabaseAnonKey || this.supabaseServiceKey)!,
+        {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+          global: { headers: { Authorization: `Bearer ${accessToken}` } },
+        }
+      );
+    }
+    return this.supabaseAdmin;
+  }
+
+  private loadFromDisk(): BusinessApplication[] {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      if (fs.existsSync(BUSINESS_APPLICATIONS_FILE)) {
+        const raw = fs.readFileSync(BUSINESS_APPLICATIONS_FILE, 'utf8');
+        const parsed = JSON.parse(raw) as BusinessApplication[];
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load business applications store:', err);
+    }
+    this.saveToDisk([]);
+    return [];
+  }
+
+  private saveToDisk(items: BusinessApplication[]): void {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      fs.writeFileSync(BUSINESS_APPLICATIONS_FILE, JSON.stringify(items, null, 2), 'utf8');
+    } catch (err) {
+      console.error('Failed to persist business applications store:', err);
+    }
+  }
+
+  private upsertLocal(appRecord: BusinessApplication): void {
+    const idx = this.applications.findIndex(
+      (item) => item.member_id === appRecord.member_id || item.id === appRecord.id
+    );
+    if (idx === -1) {
+      this.applications.unshift(appRecord);
+    } else {
+      this.applications[idx] = appRecord;
+    }
+    this.saveToDisk(this.applications);
+  }
+
+  async getByMemberId(
+    memberId: string,
+    accessToken?: string
+  ): Promise<BusinessApplication | null> {
+    const dbClient = this.getDbClient(accessToken);
+    if (dbClient) {
+      try {
+        const { data, error } = await dbClient
+          .from('business_applications')
+          .select('*')
+          .eq('member_id', memberId)
+          .maybeSingle();
+        if (!error && data) {
+          const mapped = rowToBusinessApplication(data as BusinessApplicationRow);
+          this.upsertLocal(mapped);
+          return mapped;
+        }
+      } catch {
+        // Fallback to local store if table is not yet migrated
+      }
+    }
+    return this.applications.find((item) => item.member_id === memberId) || null;
+  }
+
+  async getById(id: string): Promise<BusinessApplication | null> {
+    if (this.supabaseServiceKey && this.supabaseAdmin) {
+      try {
+        const { data, error } = await this.supabaseAdmin
+          .from('business_applications')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle();
+        if (!error && data) {
+          const mapped = rowToBusinessApplication(data as BusinessApplicationRow);
+          this.upsertLocal(mapped);
+          return mapped;
+        }
+      } catch {
+        // Fallback to local store
+      }
+    }
+    return this.applications.find((item) => item.id === id) || null;
+  }
+
+  async submitApplication(
+    memberId: string,
+    payload: BusinessApplicationPayload,
+    accessToken?: string
+  ): Promise<BusinessApplication> {
+    const existing = await this.getByMemberId(memberId, accessToken);
+    if (existing && existing.status === 'pending') {
+      throw new BusinessApplicationConflictError(
+        'You already have a pending business application. Edit your pending application instead.',
+        409
+      );
+    }
+    if (existing && existing.status === 'approved') {
+      throw new BusinessApplicationConflictError(
+        'Your business application is already approved.',
+        409
+      );
+    }
+
+    const now = new Date().toISOString();
+    const record: BusinessApplication = {
+      id: existing?.id || `bapp-${crypto.randomUUID().slice(0, 8)}`,
+      member_id: memberId,
+      business_name: payload.business_name,
+      description: payload.description,
+      type: payload.type,
+      setup: payload.setup,
+      contact_person: payload.contact_person,
+      email: payload.email,
+      phone: payload.phone,
+      location: payload.location,
+      agreed: true,
+      status: 'pending',
+      verified: false,
+      details: {},
+      rejection_reason: null,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const dbClient = this.getDbClient(accessToken);
+    if (dbClient) {
+      try {
+        const { data, error } = await dbClient
+          .from('business_applications')
+          .upsert(record, { onConflict: 'member_id' })
+          .select('*')
+          .single();
+        if (!error && data) {
+          const mapped = rowToBusinessApplication(data as BusinessApplicationRow);
+          this.upsertLocal(mapped);
+          return mapped;
+        }
+      } catch {
+        // Persist locally below
+      }
+    }
+
+    this.upsertLocal(record);
+    return record;
+  }
+
+  async updatePendingApplication(
+    memberId: string,
+    payload: BusinessApplicationPayload,
+    accessToken?: string
+  ): Promise<BusinessApplication> {
+    const existing = await this.getByMemberId(memberId, accessToken);
+    if (!existing) {
+      throw new BusinessApplicationConflictError('No business application found to edit.', 404);
+    }
+    if (existing.status !== 'pending') {
+      throw new BusinessApplicationConflictError(
+        'Only pending applications can be edited.',
+        409
+      );
+    }
+
+    const updated: BusinessApplication = {
+      ...existing,
+      business_name: payload.business_name,
+      description: payload.description,
+      type: payload.type,
+      setup: payload.setup,
+      contact_person: payload.contact_person,
+      email: payload.email,
+      phone: payload.phone,
+      location: payload.location,
+      agreed: true,
+      status: 'pending',
+      verified: false,
+      details: {},
+      rejection_reason: null,
+      updated_at: new Date().toISOString(),
+    };
+
+    const dbClient = this.getDbClient(accessToken);
+    if (dbClient) {
+      try {
+        const { data, error } = await dbClient
+          .from('business_applications')
+          .update({
+            business_name: updated.business_name,
+            description: updated.description,
+            type: updated.type,
+            setup: updated.setup,
+            contact_person: updated.contact_person,
+            email: updated.email,
+            phone: updated.phone,
+            location: updated.location,
+            agreed: true,
+            status: 'pending',
+            verified: false,
+            details: {},
+            rejection_reason: null,
+            updated_at: updated.updated_at,
+          })
+          .eq('member_id', memberId)
+          .eq('status', 'pending')
+          .select('*')
+          .single();
+        if (!error && data) {
+          const mapped = rowToBusinessApplication(data as BusinessApplicationRow);
+          this.upsertLocal(mapped);
+          return mapped;
+        }
+      } catch {
+        // Persist locally below
+      }
+    }
+
+    this.upsertLocal(updated);
+    return updated;
+  }
+
+  async setDetails(
+    memberId: string,
+    details: Record<string, unknown>,
+    accessToken?: string
+  ): Promise<BusinessApplication | null> {
+    const existing = await this.getByMemberId(memberId, accessToken);
+    if (!existing) return null;
+
+    const updated: BusinessApplication = {
+      ...existing,
+      details,
+      updated_at: new Date().toISOString(),
+    };
+
+    const dbClient = this.getDbClient(accessToken);
+    if (dbClient) {
+      try {
+        await dbClient
+          .from('business_applications')
+          .update({ details, updated_at: updated.updated_at })
+          .eq('member_id', memberId);
+      } catch {
+        // Ignore if table not yet migrated
+      }
+    }
+
+    this.upsertLocal(updated);
+    return updated;
+  }
+
+  async reviewApplication(
+    id: string,
+    decision: 'approved' | 'rejected',
+    rejectionReason?: string
+  ): Promise<BusinessApplication | null> {
+    const existing = await this.getById(id);
+    if (!existing) return null;
+
+    const updated: BusinessApplication = {
+      ...existing,
+      status: decision,
+      verified: decision === 'approved',
+      rejection_reason:
+        decision === 'rejected'
+          ? (rejectionReason?.trim().slice(0, 300) ||
+            'Application did not meet verification requirements.')
+          : null,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (this.supabaseServiceKey && this.supabaseAdmin) {
+      try {
+        const { data, error } = await this.supabaseAdmin
+          .from('business_applications')
+          .update({
+            status: updated.status,
+            verified: updated.verified,
+            rejection_reason: updated.rejection_reason,
+            updated_at: updated.updated_at,
+          })
+          .eq('id', id)
+          .select('*')
+          .single();
+        if (!error && data) {
+          const mapped = rowToBusinessApplication(data as BusinessApplicationRow);
+          this.upsertLocal(mapped);
+          return mapped;
+        }
+      } catch {
+        // Persist locally below
+      }
+    }
+
+    this.upsertLocal(updated);
+    return updated;
+  }
+}
+
 function toPublicArticle(article: CommunityArticle, authUser: AuthUser | null): CommunityArticle {
   return {
     ...article,
@@ -3595,6 +4294,7 @@ function toPublicArticle(article: CommunityArticle, authUser: AuthUser | null): 
 function toPublicCompany(company: RecyclingCompany, authUser: AuthUser | null): RecyclingCompany {
   return {
     ...company,
+    roleCategory: inferCompanyRecycleCategory(company),
     isOwner: Boolean(authUser && company.ownerId && company.ownerId === authUser.id),
   };
 }
@@ -3614,6 +4314,7 @@ function toPublicListing(listing: RecyclableListing, authUser: AuthUser | null):
 
   return {
     ...listing,
+    roleCategory: inferListingRecycleCategory(listing),
     isOwner,
     offerCount: listing.offers.length,
     offers: visibleOffers,
@@ -3693,8 +4394,15 @@ function toPublicEvent(
       : seededReward?.amount ?? 0;
   const rewardCurrency = event.rewardCurrency || seededReward?.currency || '$';
 
+  const linkedCompany = rlsStore.getEventCompany(event.id);
+  const companyId = event.companyId || linkedCompany?.companyId;
+  const companyName = event.companyName || linkedCompany?.companyName;
+
   return {
     ...event,
+    companyId,
+    companyName,
+    organizer: companyName || event.organizer,
     participantReward,
     rewardCurrency,
     ownerId,
@@ -3812,7 +4520,9 @@ async function seedActivitiesForMember(
       date: futureDate(4),
       startTime: '08:30',
       durationHours: 2,
-      organizer: authUser.displayName,
+      organizer: 'Parkview Community Recovery Depot',
+      companyId: 'comp-test1-hub-01',
+      companyName: 'Parkview Community Recovery Depot',
       participantReward: 175,
       rewardCurrency: 'R',
       suppliesProvided: ['Heavy-Duty Bags', 'Work Gloves', 'Litter Grabbers', 'Sorting Sacks'],
@@ -3843,6 +4553,11 @@ async function seedActivitiesForMember(
       await store.createEvent(hostedEvent);
     }
     rlsStore.setEventOwner(hostedEvent.id, authUser.id);
+    rlsStore.setEventCompany(
+      hostedEvent.id,
+      'comp-test1-hub-01',
+      'Parkview Community Recovery Depot'
+    );
 
     for (const joinEventId of ['event-jhb-spruit-01', 'event-jhb-zoolake-04']) {
       const targetEv = events.find((e) => e.id === joinEventId);
@@ -3874,6 +4589,7 @@ async function seedActivitiesForMember(
         { material: 'Cardboard & Paper', pricePerKg: 2.5, minKg: 8 },
       ],
       bannerUrl: '/src/assets/images/recycle_facility_depot_1796477925003.jpg',
+      roleCategory: 'collectors',
       createdAt: iso(-72),
     };
     recyclingStore.upsertSeedCompany(testCompany);
@@ -3899,6 +4615,7 @@ async function seedActivitiesForMember(
         targetCompanyId: 'comp-jhb-valhalla-01',
         targetCompanyName: 'Valhalla Circular Recovery Hub',
         status: 'available',
+        roleCategory: 'waste_generators',
         offers: [
           {
             id: 'off-test1-01',
@@ -4002,6 +4719,7 @@ async function startServer() {
   const rlsStore = new RlsOwnershipStore();
   const recyclingStore = new RecyclingMarketStore();
   const articleStore = new ArticleStore();
+  const businessAppStore = new BusinessApplicationStore();
 
   const ensureTestMemberHydrated = async (
     user: AuthUser,
@@ -4069,12 +4787,16 @@ async function startServer() {
       const password = typeof req.body?.password === 'string' ? req.body.password : '';
       const displayName =
         typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : '';
-      const accountType = normalizeAccountType(req.body?.accountType);
+      // Every new user starts as a standard community member until admin-approved as a business
+      const accountType: UserAccountType = 'community_member';
       const country = cleanShortField(req.body?.country, 80);
       const stateProvince = cleanShortField(req.body?.stateProvince, 80);
       const suburb = cleanShortField(req.body?.suburb, 80);
       const nicheCategory = normalizeNicheCategory(req.body?.nicheCategory);
       const nicheFocus = cleanShortField(req.body?.nicheFocus, 100);
+      const useLocationAsDefaultFilter = normalizeOptionalBoolean(
+        req.body?.useLocationAsDefaultFilter
+      );
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) {
         res.status(400).json({ error: 'Please enter a valid email address.' });
@@ -4100,6 +4822,7 @@ async function startServer() {
           suburb,
           nicheCategory,
           nicheFocus,
+          useLocationAsDefaultFilter,
         }
       );
       const syncedUser = await ensureTestMemberHydrated(user, accessToken);
@@ -4165,6 +4888,19 @@ async function startServer() {
     }
     const bearerToken = extractBearerToken(req) ?? undefined;
     const nextType = normalizeAccountType(req.body?.accountType);
+    if (nextType === 'recycling_business' && current.accountType !== 'recycling_business') {
+      const appRecord = await businessAppStore.getByMemberId(current.id, bearerToken);
+      const hasOwnedCompany = recyclingStore
+        .getCompanies()
+        .some((company) => company.ownerId === current.id);
+      if (appRecord?.status !== 'approved' && !hasOwnedCompany) {
+        res.status(403).json({
+          error:
+            'Your business application must be approved by an admin before switching to a Business account.',
+        });
+        return;
+      }
+    }
     const updated =
       (await userStore.updateAccountType(current.id, nextType, current, bearerToken)) || {
         ...current,
@@ -4188,10 +4924,27 @@ async function startServer() {
         typeof req.body?.displayName === 'string' && req.body.displayName.trim().length >= 2
           ? req.body.displayName.trim().slice(0, 60)
           : undefined;
-      const accountType =
+      const requestedAccountType =
         req.body?.accountType !== undefined
           ? normalizeAccountType(req.body.accountType)
           : undefined;
+      if (
+        requestedAccountType === 'recycling_business' &&
+        current.accountType !== 'recycling_business'
+      ) {
+        const appRecord = await businessAppStore.getByMemberId(current.id, bearerToken);
+        const hasOwnedCompany = recyclingStore
+          .getCompanies()
+          .some((company) => company.ownerId === current.id);
+        if (appRecord?.status !== 'approved' && !hasOwnedCompany) {
+          res.status(403).json({
+            error:
+              'Your business application must be approved by an admin before switching to a Business account.',
+          });
+          return;
+        }
+      }
+      const accountType = requestedAccountType;
       const country =
         req.body?.country !== undefined ? cleanShortField(req.body.country, 80) : undefined;
       const stateProvince =
@@ -4208,6 +4961,10 @@ async function startServer() {
         req.body?.nicheFocus !== undefined
           ? cleanShortField(req.body.nicheFocus, 100)
           : undefined;
+      const useLocationAsDefaultFilter =
+        req.body?.useLocationAsDefaultFilter !== undefined
+          ? normalizeOptionalBoolean(req.body.useLocationAsDefaultFilter)
+          : undefined;
 
       const updated =
         (await userStore.updateProfile(
@@ -4220,6 +4977,7 @@ async function startServer() {
             suburb,
             nicheCategory,
             nicheFocus,
+            useLocationAsDefaultFilter,
           },
           current,
           bearerToken
@@ -4472,6 +5230,33 @@ async function startServer() {
       }
 
       const body = req.body ?? {};
+      if (authUser.accountType !== 'recycling_business') {
+        res.status(403).json({
+          error: 'Register as a Business in your Profile before hosting cleanup jobs.',
+        });
+        return;
+      }
+
+      const ownedCompanies = recyclingStore
+        .getCompanies()
+        .filter((company) => company.ownerId === authUser.id);
+      if (ownedCompanies.length === 0) {
+        res.status(403).json({
+          error: 'You must register a business in your Profile before hosting cleanup jobs.',
+        });
+        return;
+      }
+
+      const requestedCompanyId =
+        typeof body.companyId === 'string' ? body.companyId.trim() : '';
+      const hostCompany = ownedCompanies.find((company) => company.id === requestedCompanyId);
+      if (!hostCompany) {
+        res.status(403).json({
+          error: 'Cleanup jobs can only be hosted under a listed company you own.',
+        });
+        return;
+      }
+
       const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
       const description =
         typeof body.description === 'string' ? body.description.trim().slice(0, 1200) : '';
@@ -4484,7 +5269,7 @@ async function startServer() {
       const date = typeof body.date === 'string' ? body.date.trim() : '';
       const startTime = typeof body.startTime === 'string' ? body.startTime.trim() : '09:00';
       const durationHours = Math.max(0.5, Math.min(12, Number(body.durationHours) || 2));
-      const organizer = authUser.displayName;
+      const organizer = hostCompany.name;
       const suppliesProvided = Array.isArray(body.suppliesProvided)
         ? body.suppliesProvided.filter((s: unknown) => typeof s === 'string').slice(0, 8)
         : ['Heavy-Duty Bags', 'Work Gloves'];
@@ -4515,6 +5300,8 @@ async function startServer() {
       const newEvent: CleanupEvent = {
         id: `event-${crypto.randomUUID().slice(0, 8)}`,
         spotId: typeof body.spotId === 'string' && body.spotId.trim() ? body.spotId.trim() : undefined,
+        companyId: hostCompany.id,
+        companyName: hostCompany.name,
         title,
         description: description || 'Community volunteer cleanup drive. All neighbors welcome.',
         locationName: locationName || 'Neighborhood Cleanup Zone',
@@ -4532,7 +5319,7 @@ async function startServer() {
         volunteers: [
           {
             id: `v-${crypto.randomUUID().slice(0, 8)}`,
-            name: organizer,
+            name: authUser.displayName,
             joinedAt: new Date().toISOString(),
             userId: authUser.id,
           },
@@ -4544,6 +5331,7 @@ async function startServer() {
 
       const created = await store.createEvent(newEvent);
       rlsStore.setEventOwner(created.id, authUser.id);
+      rlsStore.setEventCompany(created.id, hostCompany.id, hostCompany.name);
       const spots = await store.getSpots();
       const rawPasscode =
         typeof body.reporterPasscode === 'string' ? body.reporterPasscode.trim() : '';
@@ -4793,6 +5581,168 @@ async function startServer() {
     }
   });
 
+  // Business Application Endpoints (Member stays community_member until admin approves)
+  app.get('/api/business-applications/me', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      if (!authUser) {
+        res.status(401).json({ error: 'Please sign in to view your business application.' });
+        return;
+      }
+      const bearerToken = extractBearerToken(req) ?? undefined;
+      const application = await businessAppStore.getByMemberId(authUser.id, bearerToken);
+      res.json({ application });
+    } catch (error) {
+      console.error('GET /api/business-applications/me failed:', error);
+      res.status(500).json({ error: 'Unable to load business application status.' });
+    }
+  });
+
+  app.post('/api/business-applications', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      if (!authUser) {
+        res.status(401).json({ error: 'Please sign in to submit a business application.' });
+        return;
+      }
+      const validation = validateBusinessApplicationInput(req.body);
+      if (!validation.ok) {
+        res.status(400).json({
+          error: validation.error,
+          fieldErrors: validation.fieldErrors,
+        });
+        return;
+      }
+      const bearerToken = extractBearerToken(req) ?? undefined;
+      const application = await businessAppStore.submitApplication(
+        authUser.id,
+        validation.data,
+        bearerToken
+      );
+      res.status(201).json({ application });
+    } catch (error) {
+      if (error instanceof BusinessApplicationConflictError) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+      console.error('POST /api/business-applications failed:', error);
+      res.status(500).json({ error: 'Unable to submit business application.' });
+    }
+  });
+
+  app.patch('/api/business-applications/me', async (req, res) => {
+    try {
+      const authUser = await getAuthenticatedUser(req, userStore);
+      if (!authUser) {
+        res.status(401).json({ error: 'Please sign in to update your business application.' });
+        return;
+      }
+      const validation = validateBusinessApplicationInput(req.body);
+      if (!validation.ok) {
+        res.status(400).json({
+          error: validation.error,
+          fieldErrors: validation.fieldErrors,
+        });
+        return;
+      }
+      const bearerToken = extractBearerToken(req) ?? undefined;
+      const application = await businessAppStore.updatePendingApplication(
+        authUser.id,
+        validation.data,
+        bearerToken
+      );
+      res.json({ application });
+    } catch (error) {
+      if (error instanceof BusinessApplicationConflictError) {
+        res.status(error.status).json({ error: error.message });
+        return;
+      }
+      console.error('PATCH /api/business-applications/me failed:', error);
+      res.status(500).json({ error: 'Unable to update business application.' });
+    }
+  });
+
+  app.patch('/api/admin/business-applications/:id', async (req, res) => {
+    try {
+      const expectedSecret = process.env.ADMIN_REVIEW_SECRET?.trim() || '';
+      const providedSecret =
+        typeof req.headers['x-admin-secret'] === 'string'
+          ? req.headers['x-admin-secret'].trim()
+          : '';
+      const adminEmails = (process.env.ADMIN_EMAILS || '')
+        .split(',')
+        .map((item) => item.trim().toLowerCase())
+        .filter(Boolean);
+
+      let authorized = false;
+      if (expectedSecret && providedSecret) {
+        const expectedBuf = Buffer.from(expectedSecret, 'utf8');
+        const providedBuf = Buffer.from(providedSecret, 'utf8');
+        if (
+          expectedBuf.length === providedBuf.length &&
+          crypto.timingSafeEqual(expectedBuf, providedBuf)
+        ) {
+          authorized = true;
+        }
+      }
+
+      if (!authorized && adminEmails.length > 0) {
+        const authUser = await getAuthenticatedUser(req, userStore);
+        if (authUser && adminEmails.includes(authUser.email.trim().toLowerCase())) {
+          authorized = true;
+        }
+      }
+
+      if (!authorized) {
+        if (!expectedSecret && adminEmails.length === 0) {
+          res.status(503).json({
+            error: 'Admin review endpoint is disabled until ADMIN_REVIEW_SECRET or ADMIN_EMAILS is configured.',
+          });
+          return;
+        }
+        res.status(403).json({ error: 'Admin authorization required.' });
+        return;
+      }
+
+      const { id } = req.params;
+      if (!/^[a-zA-Z0-9_-]{3,80}$/.test(id)) {
+        res.status(400).json({ error: 'Invalid application identifier.' });
+        return;
+      }
+
+      const statusRaw = req.body?.status;
+      if (statusRaw !== 'approved' && statusRaw !== 'rejected') {
+        res.status(400).json({ error: "Status must be 'approved' or 'rejected'." });
+        return;
+      }
+
+      const rejectionReason =
+        typeof req.body?.rejection_reason === 'string'
+          ? req.body.rejection_reason.trim().slice(0, 300)
+          : '';
+      if (statusRaw === 'rejected' && rejectionReason.length < 2) {
+        res.status(400).json({ error: 'A rejection_reason is required when rejecting.' });
+        return;
+      }
+
+      const updated = await businessAppStore.reviewApplication(id, statusRaw, rejectionReason);
+      if (!updated) {
+        res.status(404).json({ error: 'Business application not found.' });
+        return;
+      }
+
+      await userStore.updateAccountType(
+        updated.member_id,
+        statusRaw === 'approved' ? 'recycling_business' : 'community_member'
+      );
+
+      res.json({ application: updated });
+    } catch (error) {
+      console.error('PATCH /api/admin/business-applications/:id failed:', error);
+      res.status(500).json({ error: 'Unable to review business application.' });
+    }
+  });
+
   // Recycling Businesses & Homeowner Marketplace APIs
   app.get('/api/recycling/companies', async (req, res) => {
     const authUser = await getAuthenticatedUser(req, userStore);
@@ -4805,6 +5755,24 @@ async function startServer() {
       const authUser = await getAuthenticatedUser(req, userStore);
       if (!authUser) {
         res.status(401).json({ error: 'Please sign in to register a recycling business.' });
+        return;
+      }
+
+      const bearerToken = extractBearerToken(req) ?? undefined;
+      const appRecord = await businessAppStore.getByMemberId(authUser.id, bearerToken);
+      const hasApprovedApp = appRecord?.status === 'approved';
+      const hasExistingCompany = recyclingStore
+        .getCompanies()
+        .some((c) => c.ownerId === authUser.id);
+      if (
+        authUser.accountType !== 'recycling_business' &&
+        !hasApprovedApp &&
+        !hasExistingCompany
+      ) {
+        res.status(403).json({
+          error:
+            'Submit and receive admin approval on your business application before completing your business profile.',
+        });
         return;
       }
 
@@ -4871,6 +5839,8 @@ async function startServer() {
         body.bannerUrl,
         '/src/assets/images/recycle_facility_depot_1796477925003.jpg'
       );
+      const roleCategory =
+        normalizeNicheCategory(body.roleCategory) || authUser.nicheCategory || 'sorters_recyclers';
 
       const company: RecyclingCompany = {
         id: `comp-${crypto.randomUUID().slice(0, 8)}`,
@@ -4890,12 +5860,43 @@ async function startServer() {
         currency,
         rates,
         bannerUrl,
+        roleCategory,
         ownerId: authUser.id,
         createdAt: new Date().toISOString(),
       };
 
       const created = recyclingStore.createCompany(company);
-      res.status(201).json(toPublicCompany(created, authUser));
+      if (hasApprovedApp) {
+        await businessAppStore.setDetails(
+          authUser.id,
+          {
+            companyId: created.id,
+            companyName: created.name,
+            pickupAvailable: created.pickupAvailable,
+            dropoffAvailable: created.dropoffAvailable,
+            minPickupKg: created.minPickupKg,
+            operatingHours: created.operatingHours,
+            currency: created.currency,
+            ratesCount: created.rates.length,
+          },
+          bearerToken
+        );
+      }
+
+      let effectiveUser = authUser;
+      if (authUser.accountType !== 'recycling_business') {
+        effectiveUser =
+          (await userStore.updateAccountType(
+            authUser.id,
+            'recycling_business',
+            authUser,
+            bearerToken
+          )) || {
+            ...authUser,
+            accountType: 'recycling_business',
+          };
+      }
+      res.status(201).json(toPublicCompany(created, effectiveUser));
     } catch (error) {
       console.error('POST /api/recycling/companies failed:', error);
       res.status(500).json({ error: 'Unable to publish recycling business profile.' });
@@ -4935,6 +5936,10 @@ async function startServer() {
     }
     if (typeof body.contactPhone === 'string') {
       patch.contactPhone = body.contactPhone.trim().slice(0, 40);
+    }
+    const nextRoleCategory = normalizeNicheCategory(body.roleCategory);
+    if (nextRoleCategory) {
+      patch.roleCategory = nextRoleCategory;
     }
     if (Array.isArray(body.rates) && body.rates.length > 0) {
       const validRates = body.rates
@@ -5085,6 +6090,8 @@ async function startServer() {
         targetCompanyName,
         status: 'available',
         offers: [],
+        roleCategory:
+          normalizeNicheCategory(body.roleCategory) || authUser.nicheCategory || 'waste_generators',
         createdAt: new Date().toISOString(),
       };
 
@@ -5368,93 +6375,258 @@ async function startServer() {
     }
   });
 
-  // FreeRoute API + OpenStreetMap Nominatim Geocoding Proxy
-  app.get('/api/geocode/search', async (req, res) => {
-    const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-    if (!query || query.length < 2) {
-      res.json([]);
-      return;
-    }
+  const COUNTRY_TO_ISO: Record<string, string> = {
+    'south africa': 'za',
+    rsa: 'za',
+    za: 'za',
+    'united kingdom': 'gb',
+    uk: 'gb',
+    'great britain': 'gb',
+    england: 'gb',
+    'united states': 'us',
+    'united states of america': 'us',
+    usa: 'us',
+    kenya: 'ke',
+    nigeria: 'ng',
+    ghana: 'gh',
+    australia: 'au',
+    canada: 'ca',
+    germany: 'de',
+    france: 'fr',
+    india: 'in',
+    brazil: 'br',
+    japan: 'jp',
+    singapore: 'sg',
+    'new zealand': 'nz',
+    ireland: 'ie',
+    netherlands: 'nl',
+    spain: 'es',
+    italy: 'it',
+    portugal: 'pt',
+  };
 
-    const fr = getFreeRouteConfig();
-    if (fr) {
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5000);
-        const url = `${fr.baseUrl}/v1/geocode/search?q=${encodeURIComponent(query)}&limit=5`;
-        const response = await fetch(url, {
-          signal: controller.signal,
-          headers: {
-            'X-API-Key': fr.apiKey,
-            Authorization: `Bearer ${fr.apiKey}`,
-            Accept: 'application/json',
-          },
-        });
-        clearTimeout(timeout);
-
-        if (response.ok) {
-          const payload = (await response.json()) as {
-            features?: Array<{
-              geometry?: { coordinates?: [number, number] };
-              properties?: {
-                label?: string;
-                name?: string;
-                neighbourhood?: string;
-                locality?: string;
-                region?: string;
-                country?: string;
-                countrycode?: string;
-              };
-            }>;
-          };
-          const features = payload.features || [];
-          if (features.length > 0) {
-            const mapped: GeocodeResult[] = features
-              .map((f) => {
-                const p = f.properties;
-                const city = p?.locality || p?.region || '';
-                const area = p?.neighbourhood || city || 'Local Area';
-                const composedName = [
-                  p?.name,
-                  p?.neighbourhood && p?.neighbourhood !== p?.name ? p.neighbourhood : undefined,
-                  city && city !== p?.name ? city : undefined,
-                  p?.country,
-                ]
-                  .filter(Boolean)
-                  .join(', ');
-                return {
-                  displayName: p?.label || composedName || query,
-                  neighborhood:
-                    city && area !== city ? `${area}, ${city}` : area,
-                  lat: Number(f.geometry?.coordinates?.[1]),
-                  lng: Number(f.geometry?.coordinates?.[0]),
-                };
-              })
-              .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
-            res.json(mapped);
-            return;
-          }
-        }
-      } catch (err) {
-        console.warn('FreeRoute geocode search fallback to Nominatim:', err);
+  const resolveCountryCode = (
+    countryName: string,
+    lat: number | null,
+    lng: number | null
+  ): { code: string | null; label: string } => {
+    const trimmed = countryName.trim();
+    if (trimmed) {
+      const lower = trimmed.toLowerCase();
+      if (COUNTRY_TO_ISO[lower]) {
+        return { code: COUNTRY_TO_ISO[lower], label: trimmed };
       }
     }
+    if (
+      lat !== null &&
+      lng !== null &&
+      lat >= -35.5 &&
+      lat <= -22.0 &&
+      lng >= 16.0 &&
+      lng <= 33.5
+    ) {
+      return { code: 'za', label: trimmed || 'South Africa' };
+    }
+    return { code: null, label: trimmed };
+  };
 
+  const normalizeAddressQuery = (raw: string): string => {
+    const cleaned = raw.replace(/\s+/g, ' ').trim();
+    const replacements: Array<[RegExp, string]> = [
+      [/\b(steet|steeet|strret|sreet|streett|streat)\b/gi, 'street'],
+      [/\b(raod|roda|roadd)\b/gi, 'road'],
+      [/\b(avenu|avneue|avenuee|avnue)\b/gi, 'avenue'],
+      [/\b(drvie|dirve|drve)\b/gi, 'drive'],
+      [/\b(boulvard|boulevar|blvd)\b/gi, 'boulevard'],
+      [/\b(lnae|laen)\b/gi, 'lane'],
+      [/\b(cres|cresent|crescnt)\b/gi, 'crescent'],
+      [/\b(plce|palce)\b/gi, 'place'],
+      [/\b(crt|curt)\b/gi, 'court'],
+    ];
+    return replacements.reduce((acc, [pattern, next]) => acc.replace(pattern, next), cleaned);
+  };
+
+  const STREET_STOPWORDS = new Set([
+    'st',
+    'str',
+    'street',
+    'rd',
+    'road',
+    'ave',
+    'avenue',
+    'dr',
+    'drive',
+    'ln',
+    'lane',
+    'blvd',
+    'boulevard',
+    'cres',
+    'crescent',
+    'pl',
+    'place',
+    'ct',
+    'court',
+    'way',
+    'ext',
+    'extension',
+  ]);
+
+  const extractSignificantTokens = (q: string): string[] => {
+    return q
+      .toLowerCase()
+      .split(/[\s,]+/)
+      .map((t) => t.replace(/[^a-z0-9]/g, ''))
+      .filter((t) => t.length >= 2 && !/^\d+$/.test(t) && !STREET_STOPWORDS.has(t));
+  };
+
+  const formatStreetAddress = (parts: Array<string | undefined>): string => {
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const part of parts) {
+      const val = typeof part === 'string' ? part.trim() : '';
+      if (!val) continue;
+      const key = val.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(val);
+      }
+    }
+    return unique.join(', ');
+  };
+
+  const fetchPhotonResults = async (
+    q: string,
+    biasLat: number | null,
+    biasLng: number | null
+  ): Promise<GeocodeResult[]> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4500);
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(
-        query
-      )}`;
-      const response = await fetch(url, {
+      const params = new URLSearchParams({
+        q,
+        limit: '6',
+        lang: 'en',
+      });
+      if (biasLat !== null && biasLng !== null) {
+        params.set('lat', String(biasLat));
+        params.set('lon', String(biasLng));
+      }
+      const response = await fetch(`https://photon.komoot.io/api/?${params.toString()}`, {
+        signal: controller.signal,
         headers: {
           'User-Agent': 'CleanCommons/1.0 (community-cleanup-app)',
-          'Accept-Language': 'en',
           Accept: 'application/json',
         },
       });
-      if (!response.ok) {
-        res.json([]);
-        return;
+      if (!response.ok) return [];
+      const payload = (await response.json()) as {
+        features?: Array<{
+          geometry?: { coordinates?: [number, number] };
+          properties?: {
+            name?: string;
+            housenumber?: string;
+            street?: string;
+            district?: string;
+            suburb?: string;
+            locality?: string;
+            city?: string;
+            town?: string;
+            village?: string;
+            state?: string;
+            country?: string;
+          };
+        }>;
+      };
+
+      const features = payload.features || [];
+      return features
+        .map((f) => {
+          const p = f.properties || {};
+          const lng = Number(f.geometry?.coordinates?.[0]);
+          const lat = Number(f.geometry?.coordinates?.[1]);
+          const streetLine = [p.housenumber, p.street].filter(Boolean).join(' ').trim();
+          const primaryLine =
+            streetLine ||
+            p.name ||
+            p.district ||
+            p.suburb ||
+            p.locality ||
+            p.city ||
+            '';
+          const extraName =
+            p.name && streetLine && p.name.toLowerCase() !== streetLine.toLowerCase()
+              ? p.name
+              : undefined;
+          const area = p.district || p.suburb || p.locality || '';
+          const city = p.city || p.town || p.village || '';
+          const displayName = formatStreetAddress([
+            extraName,
+            primaryLine,
+            area,
+            city,
+            p.state,
+            p.country,
+          ]);
+          const neighborhood =
+            area && city && area.toLowerCase() !== city.toLowerCase()
+              ? `${area}, ${city}`
+              : area || city || p.state || 'Local Area';
+          return {
+            displayName: displayName || q,
+            neighborhood,
+            lat,
+            lng,
+          };
+        })
+        .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  const fetchNominatimResults = async (
+    q: string,
+    biasLat: number | null,
+    biasLng: number | null,
+    countryCode: string | null,
+    typedHouseNumber: string | null,
+    significantTokens: string[]
+  ): Promise<GeocodeResult[]> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4500);
+    try {
+      const params = new URLSearchParams({
+        format: 'jsonv2',
+        limit: '6',
+        addressdetails: '1',
+        q,
+      });
+      if (countryCode) {
+        params.set('countrycodes', countryCode);
       }
+      if (biasLat !== null && biasLng !== null) {
+        const minLng = Math.max(-180, biasLng - 1.2);
+        const maxLng = Math.min(180, biasLng + 1.2);
+        const minLat = Math.max(-90, biasLat - 1.2);
+        const maxLat = Math.min(90, biasLat + 1.2);
+        params.set('viewbox', `${minLng},${maxLat},${maxLng},${minLat}`);
+        params.set('bounded', '0');
+      }
+
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+        {
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'CleanCommons/1.0 (community-cleanup-app)',
+            'Accept-Language': 'en',
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!response.ok) return [];
       const data = (await response.json()) as Array<{
         display_name?: string;
         lat?: string;
@@ -5462,33 +6634,330 @@ async function startServer() {
         address?: Record<string, string>;
       }>;
 
-      const normalized: GeocodeResult[] = data
+      return data
         .map((item) => {
+          const addr = item.address || {};
+          const rawRoad = addr.road || addr.pedestrian || addr.footway || '';
+          const roadLower = rawRoad.toLowerCase();
+          const roadMatchesToken =
+            significantTokens.length > 0 &&
+            significantTokens.some((tok) => roadLower.includes(tok));
+          const houseNum =
+            addr.house_number ||
+            (typedHouseNumber && rawRoad && roadMatchesToken ? typedHouseNumber : '');
+          const roadLine = [houseNum, rawRoad].filter(Boolean).join(' ').trim();
           const area =
-            item.address?.neighbourhood ||
-            item.address?.suburb ||
-            item.address?.quarter ||
-            item.address?.city_district ||
-            item.address?.town ||
-            item.address?.village ||
-            item.address?.city ||
-            'Local Area';
-          const city =
-            item.address?.city || item.address?.town || item.address?.village || '';
+            addr.residential ||
+            addr.neighbourhood ||
+            addr.suburb ||
+            addr.quarter ||
+            addr.city_district ||
+            addr.town ||
+            addr.village ||
+            addr.city ||
+            '';
+          const city = addr.city || addr.town || addr.village || '';
+          const conciseName = roadLine
+            ? formatStreetAddress([roadLine, area, city, addr.state, addr.country])
+            : item.display_name;
           const neighborhoodLabel =
-            city && area.toLowerCase() !== city.toLowerCase() ? `${area}, ${city}` : area;
+            area && city && area.toLowerCase() !== city.toLowerCase()
+              ? `${area}, ${city}`
+              : area || city || 'Local Area';
           return {
-            displayName: item.display_name || query,
+            displayName: conciseName || item.display_name || q,
             neighborhood: neighborhoodLabel,
             lat: Number(item.lat),
             lng: Number(item.lon),
           };
         })
         .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
 
-      res.json(normalized);
+  const fetchFreeRouteResults = async (
+    q: string,
+    biasLat: number | null,
+    biasLng: number | null
+  ): Promise<GeocodeResult[]> => {
+    const fr = getFreeRouteConfig();
+    if (!fr) return [];
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4500);
+    try {
+      const frParams = new URLSearchParams({
+        q,
+        limit: '6',
+      });
+      if (biasLat !== null && biasLng !== null) {
+        frParams.set('focus.point.lat', String(biasLat));
+        frParams.set('focus.point.lon', String(biasLng));
+      }
+      const url = `${fr.baseUrl}/v1/geocode/search?${frParams.toString()}`;
+      const response = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'X-API-Key': fr.apiKey,
+          Authorization: `Bearer ${fr.apiKey}`,
+          Accept: 'application/json',
+        },
+      });
+      if (!response.ok) return [];
+      const payload = (await response.json()) as {
+        features?: Array<{
+          geometry?: { coordinates?: [number, number] };
+          properties?: {
+            label?: string;
+            name?: string;
+            housenumber?: string;
+            street?: string;
+            neighbourhood?: string;
+            locality?: string;
+            region?: string;
+            country?: string;
+          };
+        }>;
+      };
+      return (payload.features || [])
+        .map((f) => {
+          const p = f.properties;
+          const city = p?.locality || p?.region || '';
+          const area = p?.neighbourhood || city || 'Local Area';
+          const streetLine = [p?.housenumber, p?.street].filter(Boolean).join(' ').trim();
+          const composedName = formatStreetAddress([
+            streetLine || p?.name,
+            p?.neighbourhood && p?.neighbourhood !== p?.name ? p.neighbourhood : undefined,
+            city && city !== p?.name ? city : undefined,
+            p?.country,
+          ]);
+          return {
+            displayName: p?.label || composedName || q,
+            neighborhood: city && area !== city ? `${area}, ${city}` : area,
+            lat: Number(f.geometry?.coordinates?.[1]),
+            lng: Number(f.geometry?.coordinates?.[0]),
+          };
+        })
+        .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  // Multi-provider Geocoding Proxy (Nominatim + Photon + optional FreeRoute) with token & local bias ranking
+  app.get('/api/geocode/search', async (req, res) => {
+    const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 200) : '';
+    if (!rawQuery || rawQuery.length < 2) {
+      res.json([]);
+      return;
+    }
+
+    const rawLat = req.query.lat !== undefined ? Number(req.query.lat) : NaN;
+    const rawLng = req.query.lng !== undefined ? Number(req.query.lng) : NaN;
+    const hasBiasCoords =
+      Number.isFinite(rawLat) &&
+      Number.isFinite(rawLng) &&
+      rawLat >= -90 &&
+      rawLat <= 90 &&
+      rawLng >= -180 &&
+      rawLng <= 180;
+    const biasLat = hasBiasCoords ? rawLat : null;
+    const biasLng = hasBiasCoords ? rawLng : null;
+    const rawCountry =
+      typeof req.query.country === 'string'
+        ? req.query.country.trim().slice(0, 80)
+        : '';
+
+    const normalizedQuery = normalizeAddressQuery(rawQuery);
+    const searchQuery = normalizedQuery || rawQuery;
+    const houseMatch = searchQuery.match(/^(\d+[a-zA-Z]?)\s+(.+)$/);
+    const typedHouseNumber = houseMatch ? houseMatch[1] : null;
+    const significantTokens = extractSignificantTokens(searchQuery);
+    const { code: inferredCountryCode, label: countryBias } = resolveCountryCode(
+      rawCountry,
+      biasLat,
+      biasLng
+    );
+
+    const mergeUnique = (lists: GeocodeResult[][]): GeocodeResult[] => {
+      const combined: GeocodeResult[] = [];
+      for (const list of lists) {
+        for (const item of list) {
+          const duplicate = combined.some(
+            (existing) =>
+              (Math.abs(existing.lat - item.lat) < 0.0004 &&
+                Math.abs(existing.lng - item.lng) < 0.0004) ||
+              existing.displayName.toLowerCase() === item.displayName.toLowerCase()
+          );
+          if (!duplicate) {
+            combined.push(item);
+          }
+        }
+      }
+      return combined;
+    };
+
+    const approxKm = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLng = ((lng2 - lng1) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos((lat1 * Math.PI) / 180) *
+          Math.cos((lat2 * Math.PI) / 180) *
+          Math.sin(dLng / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
+
+    const countTokenMatches = (displayName: string): number => {
+      if (significantTokens.length === 0) return 1;
+      const lower = displayName.toLowerCase();
+      let matched = 0;
+      for (const tok of significantTokens) {
+        if (lower.includes(tok)) {
+          matched += 1;
+        }
+      }
+      return matched;
+    };
+
+    const scoreCandidate = (item: GeocodeResult): number => {
+      let score = 0;
+      const lower = item.displayName.toLowerCase();
+      const tokenMatches = countTokenMatches(item.displayName);
+      if (significantTokens.length > 0) {
+        score += (tokenMatches / significantTokens.length) * 140;
+        const primaryToken = significantTokens[0];
+        if (lower.includes(primaryToken)) {
+          score += 120;
+        } else {
+          score -= 90;
+        }
+        if (tokenMatches === 0) score -= 120;
+      }
+      if (
+        typedHouseNumber &&
+        new RegExp(`\\b${typedHouseNumber}\\b`, 'i').test(item.displayName)
+      ) {
+        score += 12;
+      }
+      if (
+        countryBias &&
+        lower.includes(countryBias.toLowerCase())
+      ) {
+        score += 45;
+      }
+      if (biasLat !== null && biasLng !== null) {
+        const km = approxKm(biasLat, biasLng, item.lat, item.lng);
+        if (km < 50) score += 50;
+        else if (km < 150) score += 38;
+        else if (km < 600) score += 24;
+        else if (km < 1500) score += 10;
+        else if (km > 3500) score -= 35;
+      }
+      return score;
+    };
+
+    try {
+      const primaryPromises: Promise<GeocodeResult[]>[] = [
+        fetchNominatimResults(
+          searchQuery,
+          biasLat,
+          biasLng,
+          null,
+          typedHouseNumber,
+          significantTokens
+        ),
+        fetchPhotonResults(searchQuery, biasLat, biasLng),
+        fetchFreeRouteResults(searchQuery, biasLat, biasLng),
+      ];
+
+      if (inferredCountryCode) {
+        primaryPromises.unshift(
+          fetchNominatimResults(
+            searchQuery,
+            biasLat,
+            biasLng,
+            inferredCountryCode,
+            typedHouseNumber,
+            significantTokens
+          )
+        );
+      }
+
+      const primaryLists = await Promise.all(primaryPromises);
+      let merged = mergeUnique(primaryLists);
+
+      const primaryStreetToken = significantTokens[0] || '';
+      const hasTokenRelevantLocal = merged.some((item) => {
+        const lower = item.displayName.toLowerCase();
+        const matchesPrimary = primaryStreetToken
+          ? lower.includes(primaryStreetToken)
+          : countTokenMatches(item.displayName) > 0;
+        const matchesCountry =
+          !countryBias || lower.includes(countryBias.toLowerCase());
+        return matchesPrimary && matchesCountry;
+      });
+
+      // If no local/relevant street hit yet (e.g. typed "31 hume street" when road is "Hume Road"),
+      // retry stripping house number and/or street suffix against biased country + Photon.
+      if (!hasTokenRelevantLocal) {
+        const strippedHouseNumber = houseMatch ? houseMatch[2].trim() : searchQuery;
+        const coreStreetTokens = significantTokens.join(' ').trim();
+        const fallbackQueries = Array.from(
+          new Set(
+            [strippedHouseNumber, coreStreetTokens]
+              .map((s) => s.trim())
+              .filter((s) => s.length >= 3 && s.toLowerCase() !== searchQuery.toLowerCase())
+          )
+        );
+
+        const fallbackPromises: Promise<GeocodeResult[]>[] = [];
+        for (const fq of fallbackQueries) {
+          if (inferredCountryCode) {
+            fallbackPromises.push(
+              fetchNominatimResults(
+                fq,
+                biasLat,
+                biasLng,
+                inferredCountryCode,
+                typedHouseNumber,
+                significantTokens
+              )
+            );
+          }
+          fallbackPromises.push(
+            fetchPhotonResults(
+              countryBias ? `${fq}, ${countryBias}` : fq,
+              biasLat,
+              biasLng
+            )
+          );
+        }
+
+        if (fallbackPromises.length > 0) {
+          const fallbackLists = await Promise.all(fallbackPromises);
+          merged = mergeUnique([merged, ...fallbackLists]);
+        }
+      }
+
+      // Drop zero-token-match noise (e.g. "31-31 97th Street" when searching "31 humo steet")
+      // whenever at least one token-matching result exists.
+      if (significantTokens.length > 0) {
+        const tokenMatches = merged.filter((item) => countTokenMatches(item.displayName) > 0);
+        if (tokenMatches.length > 0) {
+          merged = tokenMatches;
+        }
+      }
+
+      merged.sort((a, b) => scoreCandidate(b) - scoreCandidate(a));
+      res.json(merged.slice(0, 6));
     } catch (error) {
-      console.error('Nominatim search error:', error);
+      console.error('Geocode search error:', error);
       res.json([]);
     }
   });

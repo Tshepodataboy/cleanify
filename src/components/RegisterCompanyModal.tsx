@@ -1,10 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LocateFixed, MapPin, Plus, Search, Trash2, X } from 'lucide-react';
 import type {
+  BusinessApplication,
   GeocodeResult,
+  NicheCategoryId,
   RecycleMaterial,
   RecyclingMaterialRate,
 } from '../types';
+import {
+  NICHE_FOCUS_CATEGORIES,
+  mapBusinessTypeToNicheCategory,
+} from '../constants/nicheFocus';
 import { api } from '../api/client';
 
 const MATERIALS: RecycleMaterial[] = [
@@ -19,6 +25,8 @@ const MATERIALS: RecycleMaterial[] = [
 interface RegisterCompanyModalProps {
   isOpen: boolean;
   defaultName?: string;
+  defaultCategory?: NicheCategoryId;
+  initialApplication?: BusinessApplication | null;
   onClose: () => void;
   onCreateCompany: (payload: {
     name: string;
@@ -34,16 +42,20 @@ interface RegisterCompanyModalProps {
     contactPhone?: string;
     currency: string;
     rates: RecyclingMaterialRate[];
+    roleCategory: NicheCategoryId;
   }) => Promise<void>;
 }
 
 export function RegisterCompanyModal({
   isOpen,
   defaultName = '',
+  defaultCategory = 'sorters_recyclers',
+  initialApplication = null,
   onClose,
   onCreateCompany,
 }: RegisterCompanyModalProps) {
   const [name, setName] = useState(defaultName);
+  const [roleCategory, setRoleCategory] = useState<NicheCategoryId>(defaultCategory);
   const [description, setDescription] = useState('');
   const [addressQuery, setAddressQuery] = useState('');
   const [address, setAddress] = useState('');
@@ -61,6 +73,28 @@ export function RegisterCompanyModal({
     { material: 'PET Plastics', pricePerKg: 0.45, minKg: 5 },
     { material: 'Aluminum Cans', pricePerKg: 1.35, minKg: 2 },
   ]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialApplication) {
+      setName(initialApplication.business_name);
+      setDescription(initialApplication.description || '');
+      setRoleCategory(mapBusinessTypeToNicheCategory(initialApplication.type));
+      setAddress(initialApplication.location.address);
+      setAddressQuery(initialApplication.location.address);
+      setNeighborhood(
+        initialApplication.location.neighborhood ||
+          initialApplication.location.address.split(',')[0]?.trim() ||
+          'Local Depot'
+      );
+      setLat(initialApplication.location.lat);
+      setLng(initialApplication.location.lng);
+      setLocationChosen(true);
+      setContactPhone(initialApplication.phone || '');
+    } else {
+      setRoleCategory(defaultCategory || 'sorters_recyclers');
+    }
+  }, [isOpen, defaultCategory, initialApplication]);
   const [searchResults, setSearchResults] = useState<GeocodeResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -181,6 +215,7 @@ export function RegisterCompanyModal({
         contactPhone: contactPhone.trim() || undefined,
         currency,
         rates: validRates,
+        roleCategory,
       });
       setName('');
       setDescription('');
@@ -208,10 +243,18 @@ export function RegisterCompanyModal({
               id="register-company-heading"
               className="font-display text-lg font-bold text-[#111512]"
             >
-              List <span className="text-[#4E8C56]">Recycling Business</span>
+              {initialApplication?.status === 'approved' ? (
+                <>
+                  Complete your <span className="text-[#4E8C56]">business profile</span>
+                </>
+              ) : (
+                <>
+                  Business <span className="text-[#4E8C56]">Profile</span>
+                </>
+              )}
             </h2>
             <p className="text-xs text-[#5E6B5C] mt-0.5">
-              Publish live material buy rates so local homeowners can sell recyclables directly to you.
+              Add service logistics and buy-back rates to host cleanup jobs and appear on the map.
             </p>
           </div>
           <button
@@ -245,6 +288,24 @@ export function RegisterCompanyModal({
               placeholder="e.g., GreenCycle Buy-Back & Recovery"
               className="w-full px-4 py-2 text-sm bg-white border border-[#C8D7B2] rounded-full focus:outline-none focus:border-[#28643E]"
             />
+          </div>
+
+          <div>
+            <label htmlFor="comp-type" className="block text-xs font-semibold text-[#111512] mb-1">
+              Operator Type
+            </label>
+            <select
+              id="comp-type"
+              value={roleCategory}
+              onChange={(e) => setRoleCategory(e.target.value as NicheCategoryId)}
+              className="w-full px-4 py-2 text-sm bg-white border border-[#C8D7B2] rounded-full focus:outline-none focus:border-[#28643E]"
+            >
+              {NICHE_FOCUS_CATEGORIES.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.title}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="space-y-2">

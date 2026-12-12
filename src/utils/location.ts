@@ -418,8 +418,12 @@ export function inferGlobalLocation(input: {
 }
 
 export function getCityCenter(cityName: string): { lat: number; lng: number; zoom: number } | null {
+  const normalized = cityName.trim().toLowerCase();
+  if (!normalized) return null;
   const match = KNOWN_CITIES.find(
-    (c) => c.name.toLowerCase() === cityName.trim().toLowerCase()
+    (c) =>
+      c.name.toLowerCase() === normalized ||
+      c.aliases.some((alias) => alias.toLowerCase() === normalized)
   );
   return match ? match.center : null;
 }

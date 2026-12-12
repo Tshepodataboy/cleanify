@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Banknote,
   Calendar,
   ChevronDown,
@@ -9,7 +10,6 @@ import {
   MessageSquare,
   Navigation,
   Package,
-  Plus,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -45,7 +45,6 @@ interface CommunityBoardProps {
   onChangeCity: (city: string) => void;
   onChangeSuburb: (suburb: string) => void;
   onClearRegionFilter: () => void;
-  onOpenCreateEvent: () => void;
   onRequireAuth: (reason: string) => void;
   onViewOnMap: (event: CleanupEvent) => void;
   onRouteToEvent: (event: CleanupEvent) => void;
@@ -61,6 +60,7 @@ interface CommunityBoardProps {
   ) => void;
   onLockVolunteers?: (event: CleanupEvent) => void;
   onRefreshVolunteers?: (event: CleanupEvent) => Promise<void>;
+  onBackToMap?: () => void;
 }
 
 function getVolunteerCount(ev: CleanupEvent): number {
@@ -94,7 +94,6 @@ export function CommunityBoard({
   onChangeCity,
   onChangeSuburb,
   onClearRegionFilter,
-  onOpenCreateEvent,
   onRequireAuth,
   onViewOnMap,
   onRouteToEvent,
@@ -106,6 +105,7 @@ export function CommunityBoard({
   onUnlockVolunteers,
   onLockVolunteers,
   onRefreshVolunteers,
+  onBackToMap,
 }: CommunityBoardProps) {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(
     highlightedEventId || events[0]?.id || null
@@ -435,10 +435,18 @@ export function CommunityBoard({
       : 'Open Slots';
 
     return (
-      <div className="w-full sm:max-w-2xl max-h-[92dvh] sm:max-h-[88dvh] bg-white text-[#111512] rounded-t-[26px] sm:rounded-[28px] shadow-2xl border border-[#DCE7CE] flex flex-col overflow-hidden">
-        {/* Clean Top Modal Header Bar */}
-        <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-[#E6EEDF] flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+      <div className="bg-white text-[#111512] rounded-[22px] sm:rounded-[28px] shadow-sm border border-[#DCE7CE] flex flex-col overflow-hidden">
+        {/* Top Full-Page Action Bar */}
+        <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-[#E6EEDF] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setShowingDetail(false)}
+              className="h-8 px-3 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+              <span>All Jobs</span>
+            </button>
             <span className="text-xs font-semibold text-[#28643E] truncate">
               {activeStatusLabel}
             </span>
@@ -471,19 +479,11 @@ export function CommunityBoard({
               <span className="hidden sm:inline">View on Map</span>
               <span className="sm:hidden">Map</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setShowingDetail(false)}
-              aria-label="Close cleanup details"
-              className="w-8 h-8 rounded-full bg-[#F4F8EE] hover:bg-[#E6EEDF] text-[#111512] flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
           </div>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        {/* Full-Page Body */}
+        <div className="p-4 sm:p-6 lg:p-8 space-y-5">
           {/* Hero Cover Photo */}
           <div className="relative aspect-16/9 w-full rounded-[20px] overflow-hidden bg-[#EAF3DD] border border-[#DCE7CE]">
             <ResilientImage
@@ -879,24 +879,19 @@ export function CommunityBoard({
     );
   };
 
-  return (
-    <div className="flex-1 w-full overflow-y-auto overflow-x-hidden bg-[#B5D294] flex flex-col relative">
-      {showingDetail && activeEvent && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeEvent.title}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              setShowingDetail(false);
-            }
-          }}
-          className="fixed inset-0 z-50 bg-[#111512]/45 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-6"
-        >
+  if (showingDetail && activeEvent && activeEventLocation) {
+    return (
+      <div className="flex-1 w-full overflow-y-auto overflow-x-hidden bg-[#B5D294] pb-24 md:pb-12 relative">
+        <BotanicalWaveBackdrop className="fixed inset-0 w-full h-full pointer-events-none" />
+        <div className="relative z-10 max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 pt-2.5 sm:pt-5">
           {renderDetailSpotlight()}
         </div>
-      )}
+      </div>
+    );
+  }
 
+  return (
+    <div className="flex-1 w-full overflow-y-auto overflow-x-hidden bg-[#B5D294] flex flex-col relative">
       <div className="flex-1 flex flex-col relative">
         {/* Botanical Sage Section with Header Card & Photo Cards */}
         <section className="flex-1 relative pb-24 md:pb-12">
@@ -906,25 +901,26 @@ export function CommunityBoard({
             {/* Compact Header & Filters Card */}
             <section className="relative z-20 bg-white rounded-[18px] sm:rounded-[24px] px-3 py-2.5 sm:p-5 shadow-sm space-y-2 sm:space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h1 className="font-display text-base sm:text-2xl font-bold tracking-tight text-[#111512] truncate">
-                    Cleanup <span className="text-[#4E8C56]">Jobs</span>
-                  </h1>
-                  <p className="hidden sm:block text-xs text-[#5E6B5C] truncate mt-0.5">
-                    Join active community cleanup jobs or host a sweep for {openSpotCount} open spots.
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={onOpenCreateEvent}
-                    className="h-7 sm:h-9 px-3 sm:px-4 rounded-full bg-[#111512] hover:bg-[#232A25] text-white text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Host Cleanup Job</span>
-                    <span className="sm:hidden">Host Job</span>
-                  </button>
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                  {onBackToMap && (
+                    <button
+                      type="button"
+                      onClick={onBackToMap}
+                      aria-label="Back to Map"
+                      className="h-7 sm:h-9 px-2.5 sm:px-3.5 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 shrink-0 cursor-pointer transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                      <span>Back</span>
+                    </button>
+                  )}
+                  <div className="min-w-0">
+                    <h1 className="font-display text-base sm:text-2xl font-bold tracking-tight text-[#111512] truncate">
+                      Cleanup <span className="text-[#4E8C56]">Jobs</span>
+                    </h1>
+                    <p className="hidden sm:block text-xs text-[#5E6B5C] truncate mt-0.5">
+                      Join active community cleanup jobs or track sweeps across {openSpotCount} open spots.
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -1008,10 +1004,10 @@ export function CommunityBoard({
                   No cleanup jobs match your filter
                 </p>
                 <p className="text-xs text-[#5E6B5C] max-w-sm mx-auto">
-                  Clear your search, country, or status filter, or host a new community cleanup job here.
+                  Clear your search, country, or status filter to see active drives, or host a cleanup job from your Profile.
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  {hasActiveFilter && (
+                {hasActiveFilter && (
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -1023,15 +1019,8 @@ export function CommunityBoard({
                     >
                       Reset Filters
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onOpenCreateEvent}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-[#111512] rounded-full cursor-pointer"
-                  >
-                    Host Cleanup Job
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3.5 lg:gap-4">

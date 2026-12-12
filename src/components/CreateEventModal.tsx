@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
-import { MapPin, Search, X } from 'lucide-react';
-import type { AuthUser, CleanupSpot, GeocodeResult } from '../types';
+import { Building2, MapPin, Search, X } from 'lucide-react';
+import type {
+  AuthUser,
+  BusinessApplicationStatus,
+  CleanupSpot,
+  GeocodeResult,
+  RecyclingCompany,
+} from '../types';
 import { api } from '../api/client';
 
 const SUPPLIES = [
@@ -15,10 +21,15 @@ interface CreateEventModalProps {
   isOpen: boolean;
   currentUser: AuthUser | null;
   spots: CleanupSpot[];
+  ownedCompanies: RecyclingCompany[];
   preselectedSpot: CleanupSpot | null;
+  applicationStatus?: BusinessApplicationStatus | null;
   onClose: () => void;
+  onOpenBusinessApplication?: () => void;
+  onOpenRegisterCompany?: () => void;
   onCreateEvent: (payload: {
     spotId?: string;
+    companyId: string;
     title: string;
     description: string;
     locationName: string;
@@ -42,13 +53,18 @@ export function CreateEventModal({
   isOpen,
   currentUser,
   spots,
+  ownedCompanies,
   preselectedSpot,
+  applicationStatus = null,
   onClose,
+  onOpenBusinessApplication,
+  onOpenRegisterCompany,
   onCreateEvent,
 }: CreateEventModalProps) {
   const defaultDate = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
 
   const [spotId, setSpotId] = useState<string>('');
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>(ownedCompanies[0]?.id || '');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [locationName, setLocationName] = useState('');
@@ -61,7 +77,6 @@ export function CreateEventModal({
   const [maxVolunteers, setMaxVolunteers] = useState('15');
   const [rewardCurrency, setRewardCurrency] = useState('R');
   const [participantReward, setParticipantReward] = useState('150');
-  const [organizer, setOrganizer] = useState(currentUser?.displayName || '');
   const [supplies, setSupplies] = useState<string[]>(['Heavy-Duty Bags', 'Work Gloves']);
   const [reporterPasscode, setReporterPasscode] = useState('');
   const [geoMatches, setGeoMatches] = useState<GeocodeResult[]>([]);
@@ -71,13 +86,19 @@ export function CreateEventModal({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (currentUser?.displayName) {
-      setOrganizer(currentUser.displayName);
+    if (ownedCompanies.length === 0) {
+      setSelectedCompanyId('');
+    } else if (!ownedCompanies.some((c) => c.id === selectedCompanyId)) {
+      setSelectedCompanyId(ownedCompanies[0].id);
     }
-  }, [currentUser]);
+  }, [ownedCompanies, selectedCompanyId]);
 
   useEffect(() => {
     if (!isOpen) return;
+    setError(null);
+    if (ownedCompanies.length > 0 && !ownedCompanies.some((c) => c.id === selectedCompanyId)) {
+      setSelectedCompanyId(ownedCompanies[0].id);
+    }
     if (preselectedSpot) {
       setSpotId(preselectedSpot.id);
       setTitle(`${preselectedSpot.neighborhood} Community Cleanup`);
@@ -88,9 +109,12 @@ export function CreateEventModal({
     } else {
       setSpotId('');
     }
-  }, [isOpen, preselectedSpot]);
+  }, [isOpen, preselectedSpot, ownedCompanies, selectedCompanyId]);
 
   if (!isOpen) return null;
+
+  const selectedCompany =
+    ownedCompanies.find((c) => c.id === selectedCompanyId) || ownedCompanies[0] || null;
 
   const handleSelectSpot = (id: string) => {
     setSpotId(id);
@@ -134,16 +158,21 @@ export function CreateEventModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!currentUser) {
+      setError('Please sign in to host a cleanup job.');
+      return;
+    }
+    if (currentUser.accountType !== 'recycling_business') {
+      setError('Register as a Business in your Profile before hosting cleanup jobs.');
+      return;
+    }
+    if (!selectedCompany) {
+      setError('You must register a business in your Profile before hosting cleanup jobs.');
+      return;
+    }
     if (!title.trim() || !date) {
       setError('Event title and date are required.');
       return;
-    }
-
-    const host = organizer.trim() || 'Neighborhood Host';
-    try {
-      localStorage.setItem('cleancommons_name', host);
-    } catch {
-      // Ignore storage errors
     }
 
     const linkedSpot = spots.find((s) => s.id === spotId);
@@ -176,6 +205,7 @@ export function CreateEventModal({
     try {
       await onCreateEvent({
         spotId: spotId || undefined,
+        companyId: selectedCompany.id,
         title: title.trim(),
         description: description.trim(),
         locationName: coordsPinnedLabel || resolvedLocationName || 'Neighborhood Park',
@@ -185,7 +215,7 @@ export function CreateEventModal({
         date,
         startTime,
         durationHours: Math.max(0.5, Number(durationHours) || 2),
-        organizer: host,
+        organizer: selectedCompany.name,
         suppliesProvided: supplies,
         maxVolunteers: Math.max(2, Number(maxVolunteers) || 15),
         participantReward: Math.max(0, Number(participantReward) || 0),
@@ -217,10 +247,10 @@ export function CreateEventModal({
         <div className="px-6 py-4 border-b border-[#DCE7CE] bg-[#F4F8EE] flex items-center justify-between gap-4">
           <div>
             <h2 id="create-event-heading" className="font-display text-lg font-bold text-[#111512]">
-              Host <span className="text-[#4E8C56]">Cleanup Event</span>
+              Host <span className="text-[#4E8C56]">Cleanup Job</span>
             </h2>
             <p className="text-xs text-[#5E6B5C] mt-0.5">
-              Invite neighbors on the community board and coordinate supplies.
+              Cleanup jobs are hosted exclusively under your listed company.
             </p>
           </div>
           <button
@@ -233,6 +263,76 @@ export function CreateEventModal({
           </button>
         </div>
 
+        {!currentUser || currentUser.accountType !== 'recycling_business' || ownedCompanies.length === 0 ? (
+          <div className="p-6 sm:p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-[#F4F8EE] border border-[#DCE7CE] flex items-center justify-center mx-auto">
+              <Building2 className="w-6 h-6 text-[#28643E]" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5 max-w-sm mx-auto">
+              <h3 className="font-display text-base font-bold text-[#111512]">
+                {applicationStatus === 'pending'
+                  ? 'Business application pending'
+                  : applicationStatus === 'approved' ||
+                    currentUser?.accountType === 'recycling_business'
+                  ? 'Complete your business profile'
+                  : 'Register as a business first'}
+              </h3>
+              <p className="text-xs text-[#5E6B5C] leading-relaxed">
+                {applicationStatus === 'pending'
+                  ? 'Your application is awaiting admin review. You remain a community member until approved.'
+                  : applicationStatus === 'approved' ||
+                    currentUser?.accountType === 'recycling_business'
+                  ? 'Your business is approved. Complete your business profile to host cleanup jobs under it.'
+                  : 'Cleanup jobs can only be hosted after your business application is approved by an admin.'}
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-xs font-semibold text-[#5E6B5C] hover:text-[#111512] rounded-full cursor-pointer"
+              >
+                Cancel
+              </button>
+              {applicationStatus === 'approved' ||
+              currentUser?.accountType === 'recycling_business' ? (
+                onOpenRegisterCompany && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenRegisterCompany();
+                    }}
+                    className="px-5 py-2.5 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] rounded-full inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-[#F6D155]" aria-hidden="true" />
+                    <span>Complete your business profile</span>
+                  </button>
+                )
+              ) : (
+                (onOpenBusinessApplication || onOpenRegisterCompany) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      (onOpenBusinessApplication || onOpenRegisterCompany)?.();
+                    }}
+                    className="px-5 py-2.5 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] rounded-full inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-[#F6D155]" aria-hidden="true" />
+                    <span>
+                      {applicationStatus === 'pending'
+                        ? 'Edit application'
+                        : applicationStatus === 'rejected'
+                        ? 'Apply again'
+                        : 'Register as a business'}
+                    </span>
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-800 font-medium">
@@ -337,20 +437,22 @@ export function CreateEventModal({
             </div>
 
             <div>
-              <label htmlFor="event-organizer" className="block text-xs font-semibold text-[#111512] mb-1">
-                Account Organizer (Row-Level Security)
+              <label htmlFor="event-company" className="block text-xs font-semibold text-[#111512] mb-1">
+                Host Under Listed Company
               </label>
-              <input
-                id="event-organizer"
-                type="text"
-                readOnly={Boolean(currentUser)}
-                value={currentUser ? currentUser.displayName : organizer}
-                onChange={(e) => setOrganizer(e.target.value)}
-                placeholder="Your full name"
-                className={`w-full px-4 py-2 text-sm border border-[#C8D7B2] rounded-full focus:outline-none focus:border-[#28643E] ${
-                  currentUser ? 'bg-[#F4F8EE] text-[#435141]' : 'bg-white'
-                }`}
-              />
+              <select
+                id="event-company"
+                required
+                value={selectedCompany?.id || ''}
+                onChange={(e) => setSelectedCompanyId(e.target.value)}
+                className="w-full px-4 py-2 text-sm bg-[#F4F8EE] border border-[#C8D7B2] rounded-full text-[#111512] font-medium focus:outline-none focus:bg-white focus:border-[#28643E] cursor-pointer"
+              >
+                {ownedCompanies.map((company) => (
+                  <option key={company.id} value={company.id}>
+                    {company.name} — {company.neighborhood}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="sm:col-span-2">
@@ -539,10 +641,11 @@ export function CreateEventModal({
               disabled={submitting}
               className="px-6 py-2.5 text-sm font-semibold text-white bg-[#111512] hover:bg-[#232A25] disabled:opacity-60 rounded-full transition-colors cursor-pointer"
             >
-              {submitting ? 'Posting...' : 'Publish Event'}
+              {submitting ? 'Posting...' : 'Publish Job'}
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

@@ -2,6 +2,8 @@ import type {
   ArticleTopic,
   AuthSessionResponse,
   AuthUser,
+  BusinessApplication,
+  BusinessApplicationPayload,
   CleanupEvent,
   CleanupSpot,
   CommunityArticle,
@@ -27,13 +29,24 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
+    let fieldErrors: Record<string, string> | undefined;
     try {
-      const err = (await res.json()) as { error?: string };
+      const err = (await res.json()) as {
+        error?: string;
+        fieldErrors?: Record<string, string>;
+      };
       if (err.error) message = err.error;
+      if (err.fieldErrors && typeof err.fieldErrors === 'object') {
+        fieldErrors = err.fieldErrors;
+      }
     } catch {
       // Keep default message
     }
-    throw new Error(message);
+    const apiError = new Error(message) as Error & {
+      fieldErrors?: Record<string, string>;
+    };
+    if (fieldErrors) apiError.fieldErrors = fieldErrors;
+    throw apiError;
   }
   return (await res.json()) as T;
 }
@@ -54,6 +67,7 @@ export const api = {
       suburb?: string;
       nicheCategory?: NicheCategoryId;
       nicheFocus?: string;
+      useLocationAsDefaultFilter?: boolean;
     }) =>
       requestJson<AuthSessionResponse>('/api/auth/register', {
         method: 'POST',
@@ -87,6 +101,7 @@ export const api = {
         suburb?: string;
         nicheCategory?: NicheCategoryId;
         nicheFocus?: string;
+        useLocationAsDefaultFilter?: boolean;
       },
       token: string
     ) =>
@@ -162,6 +177,7 @@ export const api = {
   createEvent: (
     payload: {
       spotId?: string;
+      companyId: string;
       title: string;
       description: string;
       locationName: string;
@@ -249,6 +265,7 @@ export const api = {
         currency: string;
         rates: RecyclingMaterialRate[];
         bannerUrl?: string;
+        roleCategory?: NicheCategoryId;
       },
       authToken: string
     ) =>
@@ -268,6 +285,7 @@ export const api = {
         operatingHours: string;
         contactPhone: string;
         rates: RecyclingMaterialRate[];
+        roleCategory: NicheCategoryId;
       }>,
       authToken: string
     ) =>
@@ -303,6 +321,7 @@ export const api = {
         lng: number;
         photoUrl?: string;
         targetCompanyId?: string;
+        roleCategory?: NicheCategoryId;
       },
       authToken: string
     ) =>
@@ -356,8 +375,22 @@ export const api = {
       ),
   },
 
-  searchAddress: (q: string) =>
-    requestJson<GeocodeResult[]>(`/api/geocode/search?q=${encodeURIComponent(q)}`),
+  searchAddress: (
+    q: string,
+    options?: { lat?: number; lng?: number; country?: string }
+  ) => {
+    const params = new URLSearchParams({ q });
+    if (options?.lat !== undefined && Number.isFinite(options.lat)) {
+      params.set('lat', String(options.lat));
+    }
+    if (options?.lng !== undefined && Number.isFinite(options.lng)) {
+      params.set('lng', String(options.lng));
+    }
+    if (options?.country?.trim()) {
+      params.set('country', options.country.trim());
+    }
+    return requestJson<GeocodeResult[]>(`/api/geocode/search?${params.toString()}`);
+  },
 
   reverseGeocode: (lat: number, lng: number) =>
     requestJson<GeocodeResult>(`/api/geocode/reverse?lat=${lat}&lng=${lng}`),
@@ -400,6 +433,27 @@ export const api = {
       requestJson<{ ok: boolean; id: string }>(`/api/articles/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: authHeader(authToken),
+      }),
+  },
+
+  businessApplications: {
+    getMine: (authToken: string) =>
+      requestJson<{ application: BusinessApplication | null }>('/api/business-applications/me', {
+        headers: authHeader(authToken),
+      }),
+
+    submit: (payload: BusinessApplicationPayload, authToken: string) =>
+      requestJson<{ application: BusinessApplication }>('/api/business-applications', {
+        method: 'POST',
+        headers: authHeader(authToken),
+        body: JSON.stringify(payload),
+      }),
+
+    updatePending: (payload: BusinessApplicationPayload, authToken: string) =>
+      requestJson<{ application: BusinessApplication }>('/api/business-applications/me', {
+        method: 'PATCH',
+        headers: authHeader(authToken),
+        body: JSON.stringify(payload),
       }),
   },
 };

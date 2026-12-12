@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Building2,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   Compass,
@@ -14,10 +14,17 @@ import {
 } from 'lucide-react';
 import type {
   AuthUser,
+  NicheCategoryId,
   RecycleMaterial,
   RecyclableListing,
   RecyclingCompany,
 } from '../types';
+import {
+  NICHE_FOCUS_CATEGORIES,
+  getNicheCategoryLabel,
+  inferCompanyRecycleCategory,
+  inferListingRecycleCategory,
+} from '../constants/nicheFocus';
 import { ResilientImage } from './ResilientImage';
 import { BotanicalWaveBackdrop } from './EcoIllustrations';
 import {
@@ -52,7 +59,6 @@ interface RecycleMarketViewProps {
   onChangeSuburb: (suburb: string) => void;
   onClearRegionFilter: () => void;
   onOpenSellModal: (preselectedCompany?: RecyclingCompany | null) => void;
-  onOpenRegisterCompany: () => void;
   onAcceptOffer: (listingId: string, offerId: string) => Promise<void>;
   onMarkCollected: (listingId: string) => Promise<void>;
   onDeleteListing: (listingId: string) => Promise<void>;
@@ -60,6 +66,7 @@ interface RecycleMarketViewProps {
   onViewListingOnMap: (listing: RecyclableListing) => void;
   onRouteToCompany: (company: RecyclingCompany) => void;
   onRouteToListing: (listing: RecyclableListing) => void;
+  onBackToMap?: () => void;
 }
 
 export function RecycleMarketView({
@@ -75,7 +82,6 @@ export function RecycleMarketView({
   onChangeSuburb,
   onClearRegionFilter,
   onOpenSellModal,
-  onOpenRegisterCompany,
   onAcceptOffer,
   onMarkCollected,
   onDeleteListing,
@@ -83,9 +89,11 @@ export function RecycleMarketView({
   onViewListingOnMap,
   onRouteToCompany,
   onRouteToListing,
+  onBackToMap,
 }: RecycleMarketViewProps) {
   const [marketTab, setMarketTab] = useState<'companies' | 'my_trades'>('companies');
   const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | NicheCategoryId>('all');
   const [materialFilter, setMaterialFilter] = useState<'All' | RecycleMaterial>('All');
   const [pickupOnly, setPickupOnly] = useState(false);
 
@@ -147,6 +155,7 @@ export function RecycleMarketView({
       if (countryFilter !== 'all' && loc.country !== countryFilter) return false;
       if (cityFilter !== 'all' && loc.city !== cityFilter) return false;
       if (suburbFilter !== 'all' && loc.suburb !== suburbFilter) return false;
+      if (typeFilter !== 'all' && inferCompanyRecycleCategory(c) !== typeFilter) return false;
       if (pickupOnly && !c.pickupAvailable) return false;
       if (materialFilter !== 'All' && !c.rates.some((r) => r.material === materialFilter)) {
         return false;
@@ -157,6 +166,7 @@ export function RecycleMarketView({
           c.description,
           c.address,
           c.neighborhood,
+          getNicheCategoryLabel(inferCompanyRecycleCategory(c)),
           loc.country,
           loc.city,
           loc.suburb,
@@ -175,7 +185,7 @@ export function RecycleMarketView({
         haversineKm(userLocation.lat, userLocation.lng, a.lat, a.lng) -
         haversineKm(userLocation.lat, userLocation.lng, b.lat, b.lng)
     );
-  }, [companies, countryFilter, cityFilter, suburbFilter, pickupOnly, materialFilter, searchQuery, userLocation]);
+  }, [companies, countryFilter, cityFilter, suburbFilter, typeFilter, pickupOnly, materialFilter, searchQuery, userLocation]);
 
   const myTrades = useMemo(() => {
     if (!currentUser) return [];
@@ -186,6 +196,7 @@ export function RecycleMarketView({
       if (countryFilter !== 'all' && loc.country !== countryFilter) return false;
       if (cityFilter !== 'all' && loc.city !== cityFilter) return false;
       if (suburbFilter !== 'all' && loc.suburb !== suburbFilter) return false;
+      if (typeFilter !== 'all' && inferListingRecycleCategory(l) !== typeFilter) return false;
       if (materialFilter !== 'All' && l.material !== materialFilter) return false;
       if (pickupOnly && l.pickupPreference !== 'pickup_requested') return false;
       if (q) {
@@ -208,10 +219,11 @@ export function RecycleMarketView({
       }
       return true;
     });
-  }, [listings, currentUser, countryFilter, cityFilter, suburbFilter, materialFilter, pickupOnly, searchQuery]);
+  }, [listings, currentUser, countryFilter, cityFilter, suburbFilter, typeFilter, materialFilter, pickupOnly, searchQuery]);
 
   const hasActiveFilter =
     Boolean(searchQuery.trim()) ||
+    typeFilter !== 'all' ||
     materialFilter !== 'All' ||
     pickupOnly ||
     countryFilter !== 'all' ||
@@ -220,6 +232,7 @@ export function RecycleMarketView({
 
   const handleResetFilters = () => {
     setSearchQuery('');
+    setTypeFilter('all');
     setMaterialFilter('All');
     setPickupOnly(false);
     onClearRegionFilter();
@@ -257,25 +270,26 @@ export function RecycleMarketView({
         {/* Compact Market Header & Role Actions */}
         <section className="relative z-20 bg-white rounded-[18px] sm:rounded-[24px] px-3 py-2.5 sm:p-5 shadow-sm space-y-2 sm:space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h1 className="font-display text-base sm:text-2xl font-bold tracking-tight text-[#111512] truncate">
-                Recycle <span className="text-[#4E8C56]">Market</span>
-              </h1>
-              <p className="hidden sm:block text-xs text-[#5E6B5C] truncate mt-0.5">
-                Sell sorted plastics, cans, paper, and metals directly to verified recycling companies.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onOpenRegisterCompany}
-                className="h-7 sm:h-9 px-2.5 sm:px-4 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Building2 className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
-                <span className="hidden sm:inline">List Company</span>
-                <span className="sm:hidden">List Co.</span>
-              </button>
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              {onBackToMap && (
+                <button
+                  type="button"
+                  onClick={onBackToMap}
+                  aria-label="Back to Map"
+                  className="h-7 sm:h-9 px-2.5 sm:px-3.5 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 shrink-0 cursor-pointer transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                  <span>Back</span>
+                </button>
+              )}
+              <div className="min-w-0">
+                <h1 className="font-display text-base sm:text-2xl font-bold tracking-tight text-[#111512] truncate">
+                  Recycle <span className="text-[#4E8C56]">Market</span>
+                </h1>
+                <p className="hidden sm:block text-xs text-[#5E6B5C] truncate mt-0.5">
+                  Sell sorted plastics, cans, paper, and metals directly to verified recycling companies.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -323,6 +337,26 @@ export function RecycleMarketView({
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+              <div className="relative inline-flex items-center shrink-0">
+                <select
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value as 'all' | NicheCategoryId)}
+                  aria-label="Filter by recycle operator type"
+                  className="appearance-none h-8 sm:h-9 max-w-[155px] sm:max-w-[190px] truncate pl-3 pr-8 text-[11px] sm:text-xs font-semibold bg-[#FBFDF8] hover:bg-white border border-[#C8D7B2] rounded-full text-[#111512] focus:outline-none focus:border-[#28643E] cursor-pointer transition-colors"
+                >
+                  <option value="all">All Types</option>
+                  {NICHE_FOCUS_CATEGORIES.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.title}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="w-3.5 h-3.5 text-[#5E6B5C] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+              </div>
+
               <div className="relative inline-flex items-center shrink-0">
                 <select
                   value={materialFilter}
@@ -390,10 +424,10 @@ export function RecycleMarketView({
                   No recycling companies match this filter
                 </p>
                 <p className="text-xs text-[#5E6B5C]">
-                  Try clearing your search or filters, or register your recycling company here.
+                  Try clearing your search or filters, or list your recycling company from your Profile.
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  {hasActiveFilter && (
+                {hasActiveFilter && (
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <button
                       type="button"
                       onClick={handleResetFilters}
@@ -401,15 +435,8 @@ export function RecycleMarketView({
                     >
                       Reset Filters
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onOpenRegisterCompany}
-                    className="px-5 py-2 text-xs font-semibold text-white bg-[#111512] rounded-full cursor-pointer"
-                  >
-                    List Recycling Business
-                  </button>
-                </div>
+                  </div>
+                )}
               </div>
             ) : (
               filteredCompanies.map((company) => {
@@ -442,6 +469,9 @@ export function RecycleMarketView({
                       </div>
 
                       <div className="px-1 space-y-2.5">
+                        <p className="text-[11px] font-semibold text-[#28643E]">
+                          {getNicheCategoryLabel(inferCompanyRecycleCategory(company))}
+                        </p>
                         <p className="text-xs text-[#5E6B5C] leading-relaxed line-clamp-2">
                           {company.description}
                         </p>

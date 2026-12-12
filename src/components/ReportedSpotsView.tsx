@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ChevronDown,
   Clock,
   Plus,
@@ -35,7 +36,7 @@ interface ReportedSpotsViewProps {
   onSelectSpot: (spot: CleanupSpot) => void;
   onUpvoteSpot: (spotId: string) => void;
   onRouteToSpot?: (spot: CleanupSpot) => void;
-  onCreateJobForSpot?: (spot: CleanupSpot) => void;
+  onBackToMap?: () => void;
 }
 
 export function ReportedSpotsView({
@@ -52,6 +53,7 @@ export function ReportedSpotsView({
   onOpenReportModal,
   onSelectSpot,
   onUpvoteSpot,
+  onBackToMap,
 }: ReportedSpotsViewProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | SpotStatus>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -165,13 +167,26 @@ export function ReportedSpotsView({
         {/* Compact Header & Filters */}
         <section className="relative z-20 bg-white rounded-[18px] sm:rounded-[24px] px-3 py-2.5 sm:p-5 shadow-sm space-y-2 sm:space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h1 className="font-display text-base sm:text-2xl font-bold tracking-tight text-[#111512] truncate">
-                Reported <span className="text-[#4E8C56]">Spots</span>
-              </h1>
-              <p className="hidden sm:block text-xs text-[#5E6B5C] truncate mt-0.5">
-                Explore litter hotspots, upvote priority sites, get directions, or organize a cleanup job.
-              </p>
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              {onBackToMap && (
+                <button
+                  type="button"
+                  onClick={onBackToMap}
+                  aria-label="Back to Map"
+                  className="h-7 sm:h-9 px-2.5 sm:px-3.5 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 sm:gap-1.5 shrink-0 cursor-pointer transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5 text-[#28643E]" aria-hidden="true" />
+                  <span>Back</span>
+                </button>
+              )}
+              <div className="min-w-0">
+                <h1 className="font-display text-base sm:text-2xl font-bold tracking-tight text-[#111512] truncate">
+                  Reported <span className="text-[#4E8C56]">Spots</span>
+                </h1>
+                <p className="hidden sm:block text-xs text-[#5E6B5C] truncate mt-0.5">
+                  Explore litter hotspots, upvote priority sites, get directions, or organize a cleanup job.
+                </p>
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">

@@ -2,10 +2,17 @@ import { ArrowRight, ChevronDown, MapPin, Plus, RotateCcw, ThumbsUp } from 'luci
 import type {
   CleanupEvent,
   CleanupSpot,
+  NicheCategoryId,
   RecyclableListing,
   RecyclingCompany,
   SpotStatus,
 } from '../types';
+import {
+  NICHE_FOCUS_CATEGORIES,
+  getNicheCategoryLabel,
+  inferCompanyRecycleCategory,
+  inferListingRecycleCategory,
+} from '../constants/nicheFocus';
 import type { SearchedSuburbPin } from './CleanupMap';
 import { ResilientImage } from './ResilientImage';
 import { inferGlobalLocation } from '../utils/location';
@@ -18,6 +25,8 @@ import {
 } from '../utils/formatters';
 
 export type MapFilterCategory = 'jobs' | 'spots' | 'recycle';
+export type JobListFilter = 'all' | 'open_slots' | 'full' | 'paid';
+export type RecycleListFilter = 'all' | NicheCategoryId;
 
 interface SpotListPanelProps {
   activeCategory: MapFilterCategory;
@@ -30,10 +39,14 @@ interface SpotListPanelProps {
   selectedEventId?: string | null;
   selectedRecycleId?: string | null;
   statusFilter: 'all' | SpotStatus;
+  jobFilter: JobListFilter;
+  recycleFilter: RecycleListFilter;
   countryFilter: string;
   cityFilter: string;
   suburbFilter: string;
   onStatusFilterChange: (filter: 'all' | SpotStatus) => void;
+  onJobFilterChange: (filter: JobListFilter) => void;
+  onRecycleFilterChange: (filter: RecycleListFilter) => void;
   onClearRegionFilter: () => void;
   onSelectSpot: (spot: CleanupSpot) => void;
   onSelectEvent: (event: CleanupEvent) => void;
@@ -41,7 +54,6 @@ interface SpotListPanelProps {
   onSelectListing: (listing: RecyclableListing) => void;
   onUpvoteSpot: (spotId: string) => void;
   onOpenReportModal: () => void;
-  onOpenCreateEvent?: () => void;
   onOpenSellModal?: () => void;
   onNavigateToMainPage?: (tab: 'board' | 'spots' | 'recycle') => void;
   searchedSuburbPin?: SearchedSuburbPin | null;
@@ -61,10 +73,14 @@ export function SpotListPanel({
   selectedEventId = null,
   selectedRecycleId = null,
   statusFilter,
+  jobFilter,
+  recycleFilter,
   countryFilter,
   cityFilter,
   suburbFilter,
   onStatusFilterChange,
+  onJobFilterChange,
+  onRecycleFilterChange,
   onClearRegionFilter,
   onSelectSpot,
   onSelectEvent,
@@ -72,7 +88,6 @@ export function SpotListPanel({
   onSelectListing,
   onUpvoteSpot,
   onOpenReportModal,
-  onOpenCreateEvent,
   onOpenSellModal,
   onNavigateToMainPage,
   searchedSuburbPin = null,
@@ -85,6 +100,18 @@ export function SpotListPanel({
     { id: 'needs_cleanup', label: 'Open' },
     { id: 'scheduled', label: 'Scheduled' },
     { id: 'cleaned', label: 'Cleaned' },
+  ];
+
+  const jobFilters: { id: JobListFilter; label: string }[] = [
+    { id: 'all', label: 'All Statuses' },
+    { id: 'open_slots', label: 'Open Slots' },
+    { id: 'paid', label: 'Paid Rewards' },
+    { id: 'full', label: 'Full' },
+  ];
+
+  const recycleFilters: { id: RecycleListFilter; label: string }[] = [
+    { id: 'all', label: 'All Types' },
+    ...NICHE_FOCUS_CATEGORIES.map((c) => ({ id: c.id, label: c.title })),
   ];
 
   const hasRegionFilter =
@@ -151,6 +178,48 @@ export function SpotListPanel({
               </div>
             )}
 
+            {activeCategory === 'jobs' && (
+              <div className="relative inline-flex items-center">
+                <select
+                  value={jobFilter}
+                  onChange={(e) => onJobFilterChange(e.target.value as JobListFilter)}
+                  aria-label="Filter cleanup jobs by status"
+                  className="appearance-none h-7 pl-2.5 pr-6 text-[11px] font-semibold bg-[#FBFDF8] hover:bg-white border border-[#C8D7B2] rounded-full text-[#111512] focus:outline-none focus:border-[#28643E] cursor-pointer transition-colors"
+                >
+                  {jobFilters.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="w-3 h-3 text-[#5E6B5C] pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+              </div>
+            )}
+
+            {activeCategory === 'recycle' && (
+              <div className="relative inline-flex items-center">
+                <select
+                  value={recycleFilter}
+                  onChange={(e) => onRecycleFilterChange(e.target.value as RecycleListFilter)}
+                  aria-label="Filter recycle items by type"
+                  className="appearance-none h-7 max-w-[132px] sm:max-w-[155px] truncate pl-2.5 pr-6 text-[11px] font-semibold bg-[#FBFDF8] hover:bg-white border border-[#C8D7B2] rounded-full text-[#111512] focus:outline-none focus:border-[#28643E] cursor-pointer transition-colors"
+                >
+                  {recycleFilters.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="w-3 h-3 text-[#5E6B5C] pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+              </div>
+            )}
+
             {hasRegionFilter && (
               <button
                 type="button"
@@ -160,9 +229,7 @@ export function SpotListPanel({
                 className="h-7 px-2 rounded-full bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] text-[#111512] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
               >
                 <RotateCcw className="w-3 h-3 text-[#28643E]" aria-hidden="true" />
-                <span className={activeCategory === 'spots' ? 'hidden xl:inline' : 'hidden sm:inline'}>
-                  All Areas
-                </span>
+                <span className="hidden xl:inline">All Areas</span>
               </button>
             )}
 
@@ -225,7 +292,7 @@ export function SpotListPanel({
       </div>
 
       {/* Scrollable list */}
-      <div className="flex-1 overflow-y-auto divide-y divide-[#E6EEDF]">
+      <div className="flex-1 overflow-y-auto divide-y divide-[#E6EEDF] pb-24 lg:pb-0">
         {searchedSuburbPin && (
           <div className="px-4 py-3 bg-[#F4F8EE] border-b border-[#C8D7B2] flex items-center justify-between gap-3">
             <div className="flex items-start gap-2 min-w-0">
@@ -388,30 +455,24 @@ export function SpotListPanel({
         ) : activeCategory === 'jobs' ? (
           events.length === 0 ? (
             <div className="p-8 text-center space-y-3">
-              <p className="text-sm font-semibold text-[#111512]">No cleanup jobs in this area</p>
+              <p className="text-sm font-semibold text-[#111512]">No cleanup jobs match this filter</p>
               <p className="text-xs text-[#5E6B5C] max-w-xs mx-auto leading-relaxed">
-                Clear your location filter or host a new community cleanup job to rally neighbors.
+                Clear your location or job status filter to see active drives, or host a cleanup job from your Profile.
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {hasRegionFilter && (
+              {(hasRegionFilter || jobFilter !== 'all') && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
-                    onClick={onClearRegionFilter}
+                    onClick={() => {
+                      onClearRegionFilter();
+                      onJobFilterChange('all');
+                    }}
                     className="px-4 py-2 text-xs font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] rounded-full transition-colors cursor-pointer"
                   >
-                    Reset Area Filter
+                    Reset Filters
                   </button>
-                )}
-                {onOpenCreateEvent && (
-                  <button
-                    type="button"
-                    onClick={onOpenCreateEvent}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-[#111512] hover:bg-[#232A25] rounded-full transition-colors cursor-pointer"
-                  >
-                    Host Cleanup Job
-                  </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           ) : (
             events.map((ev) => {
@@ -479,18 +540,21 @@ export function SpotListPanel({
           )
         ) : recycleTotal === 0 ? (
           <div className="p-8 text-center space-y-3">
-            <p className="text-sm font-semibold text-[#111512]">No recycling activity in this area</p>
+            <p className="text-sm font-semibold text-[#111512]">No recycling items match this filter</p>
             <p className="text-xs text-[#5E6B5C] max-w-xs mx-auto leading-relaxed">
-              Clear your location filter or list household recyclables for pickup or drop-off.
+              Clear your location or type filter, or list household recyclables for pickup or drop-off.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              {hasRegionFilter && (
+              {(hasRegionFilter || recycleFilter !== 'all') && (
                 <button
                   type="button"
-                  onClick={onClearRegionFilter}
+                  onClick={() => {
+                    onClearRegionFilter();
+                    onRecycleFilterChange('all');
+                  }}
                   className="px-4 py-2 text-xs font-semibold text-[#111512] bg-[#F4F8EE] hover:bg-[#EAF3DD] border border-[#C8D7B2] rounded-full transition-colors cursor-pointer"
                 >
-                  Reset Area Filter
+                  Reset Filters
                 </button>
               )}
               {onOpenSellModal && (
@@ -540,7 +604,9 @@ export function SpotListPanel({
                         {company.name}
                       </h2>
                       <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5E6B5C]">
-                        <span className="font-semibold text-[#28643E]">Buy-Back Hub</span>
+                        <span className="font-semibold text-[#28643E]">
+                          {getNicheCategoryLabel(inferCompanyRecycleCategory(company))}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span>{company.pickupAvailable ? 'Pickup' : 'Drop-off'}</span>
                         <span aria-hidden="true">·</span>
@@ -598,7 +664,9 @@ export function SpotListPanel({
                         {listing.title}
                       </h2>
                       <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#5E6B5C]">
-                        <span className="font-semibold text-[#C69224]">Recyclable Lot</span>
+                        <span className="font-semibold text-[#C69224]">
+                          {getNicheCategoryLabel(inferListingRecycleCategory(listing))}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span>{listing.material}</span>
                         <span aria-hidden="true">·</span>
